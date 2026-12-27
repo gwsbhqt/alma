@@ -55,9 +55,10 @@ type hdtRemoteState struct {
 	clip     string
 	clipNew  bool
 	pasteReq bool
-	focusReq bool
-	wasLive  bool
-	focused  bool
+	focusReq          bool
+	wasLive           bool
+	focused           bool
+	disabledRefreshed bool
 
 	clickAt  ui.Point
 	clicked  bool
@@ -416,6 +417,9 @@ func (a *App) hdtRemoteScreen(c *ui.Context, p *theme.Palette, pane *hdtPane, on
 					ui.Text(c, i18n.T("herdr.remoteScreen.unavailable", "Can't see {{name}}'s screen", "name", pane.HostName)).
 						FontSize(14).FontWeight(500).TextColor(p.Foreground).TextAlign(ui.Center)
 					detail := ls.Error
+					if ls.ErrorCode == herdr.RemoteScreenDisabledCode {
+						detail = i18n.T("herdr.remoteScreen.disabled", "Remote screen is disabled on this computer. Turn on Allow remote screen in Settings → Remote Access.")
+					}
 					if detail == "" && !pane.Remote {
 						detail = i18n.T("herdr.remoteScreen.unavailableDetailHere", "Allow Screen Recording and Accessibility for Alma in System Settings → Privacy & Security.")
 					}
@@ -475,6 +479,13 @@ func hdtScreenSaid(ls herdr.ScreenLiveState) any {
 func (a *App) hdtRemoteTick(c *ui.Context, pane *hdtPane) (*hdtRemoteState, herdr.ScreenLiveState) {
 	st := a.hdtRemoteFor(pane)
 	ls := st.live.State()
+	if ls.ErrorCode == herdr.RemoteScreenDisabledCode {
+		st.img, st.imgSeq = nil, 0
+		if !st.disabledRefreshed {
+			st.disabledRefreshed = true
+			a.hdsRefreshDisplay(pane.HostID)
+		}
+	}
 	if ls.WindowClosed && st.window != 0 {
 		// The browser window closed there: the socket shows the whole
 		// screen now, and so does the next one.

@@ -1518,6 +1518,7 @@
 "Turned off at the computer" = "已在电脑上关闭";
 "This computer couldn’t turn on the privacy screen" = "这台电脑没能打开隐私屏";
 "Remote screen" = "远程屏幕";
+"Remote screen is disabled on this computer." = "这台电脑已关闭远程屏幕。";
 "Display size" = "显示器大小";
 "Larger text" = "大字";
 "More space" = "更多空间";

@@ -41,6 +41,7 @@ func TestE2EHdsRemoteDesktop(t *testing.T) {
 	defer func() { hdtShieldSupported = prevShield }()
 	if err := api.NewClient(base).UpdateSettings(context.Background(), map[string]any{
 		"onboarding": map[string]any{"dismissed": true, "permissionsDismissed": true},
+		"screen":     map[string]any{"remoteEnabled": true},
 	}); err != nil {
 		t.Fatal(err)
 	}

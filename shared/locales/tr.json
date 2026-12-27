@@ -2288,6 +2288,9 @@
       "e2eTitle": "Uçtan uca şifreleme",
       "e2eDescription": "Telefonunuz ile bu Mac arasındaki tüm trafiği şifreleyin, böylece aktarıcı sunucusu yalnızca şifreli veri görsün. Bunu değiştirmek telefonunuzu yeniden eşleştirir.",
       "e2eDescriptionComputer": "Telefonunuz ile bu bilgisayar arasındaki tüm trafiği şifreleyin, böylece aktarıcı sunucusu yalnızca şifreli veri görsün. Bunu değiştirmek telefonunuzu yeniden eşleştirir.",
+      "remoteScreenTitle": "Uzak ekrana izin ver",
+      "remoteScreenDescription": "Eşleştirilmiş telefonların ve diğer bilgisayarların bu Mac'in ekranını görüntülemesine ve kontrol etmesine izin verin. Kapalıyken sohbet ve ajanlar uzaktan çalışmaya devam eder.",
+      "remoteScreenDescriptionComputer": "Eşleştirilmiş telefonların ve diğer bilgisayarların bu bilgisayarın ekranını görüntülemesine ve kontrol etmesine izin verin. Kapalıyken sohbet ve ajanlar uzaktan çalışmaya devam eder.",
       "pairDescriptionE2E": "Alma'yı açmak ve şifreli bir kanal üzerinden bağlanmak için telefonunuzun kamerasıyla tarayın. QR kod gizli anahtarı taşır, bu yüzden onu yalnızca kendi telefonunuza gösterin.",
       "accountToken": "Alma hesap token'ı",
       "tokenSaved": "Kaydedildi",
@@ -7374,7 +7377,8 @@
       "disconnected": "Bağlantı kesildi",
       "connect": "Bağlan",
       "fullScreen": "Tam Ekran",
-      "exitFullScreen": "Tam Ekrandan Çık"
+      "exitFullScreen": "Tam Ekrandan Çık",
+      "disabled": "Bu bilgisayarda uzak ekran devre dışı. Ayarlar → Uzaktan Erişim bölümünden Uzak ekrana izin ver seçeneğini açın."
     },
     "simulator": {
       "title": "Simülatör",

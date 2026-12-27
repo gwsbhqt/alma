@@ -2294,6 +2294,9 @@
             "e2eTitle": "端到端加密",
             "e2eDescription": "加密手机与这台电脑之间的全部流量，中继服务器只能看到密文。修改此项需要重新配对手机。",
             "e2eDescriptionComputer": "加密手机与这台电脑之间的全部流量，中继服务器只能看到密文。修改此项需要重新配对手机。",
+            "remoteScreenTitle": "允许远程屏幕",
+            "remoteScreenDescription": "允许已配对的手机和其他电脑查看并操控这台 Mac 的屏幕。关闭后，对话和 agent 仍可远程使用。",
+            "remoteScreenDescriptionComputer": "允许已配对的手机和其他电脑查看并操控这台电脑的屏幕。关闭后，对话和 agent 仍可远程使用。",
             "pairDescriptionE2E": "用手机相机扫码即可打开 Alma 并通过加密通道连接。二维码包含密钥，只展示给自己的手机。",
             "accountToken": "Alma 账号令牌",
             "tokenSaved": "已保存",
@@ -7395,7 +7398,8 @@
             "disconnected": "已断开",
             "connect": "连接",
             "fullScreen": "全屏",
-            "exitFullScreen": "退出全屏"
+            "exitFullScreen": "退出全屏",
+            "disabled": "这台电脑已关闭远程屏幕。请在「设置 → 远程访问」中开启「允许远程屏幕」。"
         },
         "simulator": {
             "title": "模拟器",

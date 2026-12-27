@@ -47,9 +47,13 @@ struct WorkspaceSheet: View {
         }
     }
 
-    /// Without the hidden ones (Settings/Features.swift), the one open kept.
+    /// Without the hidden ones (Settings/Features.swift), the one open kept
+    /// except Screen when the computer has no remote screen to show.
     private var tabs: [Tab] {
-        Tab.allCases.filter { $0 == tab || ($0.feature.map(app.settings.shows) ?? true) }
+        Tab.allCases.filter {
+            if $0 == .screen && !app.hasScreen() { return false }
+            return $0 == tab || ($0.feature.map(app.settings.shows) ?? true)
+        }
     }
 
     var body: some View {
@@ -65,7 +69,10 @@ struct WorkspaceSheet: View {
                 }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
-                Picker("Section", selection: $tab) {
+                Picker("Section", selection: Binding(
+                    get: { tabs.contains(tab) ? tab : tabBeforeScreen },
+                    set: { tab = $0 }
+                )) {
                     ForEach(tabs, id: \.self) { t in
                         Text(t == .changes && !ws.groups.isEmpty ? "\(t.label) · \(ws.groups.count)" : t.label).tag(t)
                     }
@@ -119,6 +126,10 @@ struct WorkspaceSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
         .onChange(of: tab) { old, new in
+            if new == .screen, !app.hasScreen() {
+                tab = old == .screen ? .files : old
+                return
+            }
             Haptics.selection()
             if new == .screen, old != .screen { tabBeforeScreen = old }
             if !path.isEmpty { path = [] }
@@ -127,7 +138,10 @@ struct WorkspaceSheet: View {
             let clean = WorkspaceNavigation.dedupedConsecutive(next)
             if clean != next { path = clean }
         }
-        .onAppear { consumeOpenRequest() }
+        .onAppear {
+            if !app.hasScreen(), tab == .screen { tab = .files }
+            consumeOpenRequest()
+        }
         .onChange(of: ws.openRequest) { _, _ in consumeOpenRequest() }
         .task(id: ws.workspaceId) {
             // Re-runs if the thread's workspace arrives after the sheet opened.

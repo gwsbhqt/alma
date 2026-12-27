@@ -418,6 +418,7 @@ struct ChatView: View {
     /// Float the Mac's screen over the chat while the agent works the desktop.
     private var showsScreenPIP: Bool {
         if DevFlags.screenPIP { return true }
+        guard app.hasScreen() else { return false }
         return agentOnScreen && !screenPIPDismissed && !showWorkspace
     }
 

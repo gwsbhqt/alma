@@ -209,7 +209,16 @@ private fun WorkspaceRoot(
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val app = LocalApp.current
+    val hasScreen = app?.hasScreen() != false
     var menu by remember { mutableStateOf(false) }
+    var beforeScreen by remember { mutableStateOf(WorkspaceSheet.Tab.Files) }
+    LaunchedEffect(Unit) {
+        if (!hasScreen && tab == WorkspaceSheet.Tab.Screen) onTab(WorkspaceSheet.Tab.Files)
+    }
+    LaunchedEffect(tab) {
+        if (tab != WorkspaceSheet.Tab.Screen) beforeScreen = tab
+    }
     Column(Modifier.fillMaxSize().background(Theme.Surface.background)) {
         NavBar(
             title = { NavTitle(ws.workspace?.displayName ?: "Workspace") },
@@ -232,18 +241,22 @@ private fun WorkspaceRoot(
             Modifier.fillMaxWidth().background(Theme.Surface.background)
                 .padding(horizontal = Theme.Spacing.gutter).padding(top = 11.5.dp, bottom = 8.dp),
         ) {
-            // Without the hidden ones, the one open kept.
-            val settings = LocalApp.current?.settings
+            // Without the hidden ones, the one open kept except Screen when
+            // the computer has no remote screen to show.
+            val settings = app?.settings
+            val tabs = WorkspaceSheet.Tab.entries.filter { t ->
+                if (t == WorkspaceSheet.Tab.Screen && !hasScreen) return@filter false
+                t == tab || settings == null || t.feature?.let(settings::shows) != false
+            }
+            val selectedTab = if (tab in tabs) tab else beforeScreen
             SegmentedPicker(
-                WorkspaceSheet.Tab.entries.filter { t -> t == tab || settings == null || t.feature?.let(settings::shows) != false }, tab,
+                tabs, selectedTab,
                 { t -> if (t == WorkspaceSheet.Tab.Changes && ws.hasChanges) "${t.label} · ${ws.groups.size}" else t.label },
                 onTab,
             )
         }
         // The screen is only ever full screen: its tab is the page under the
         // cover, and closing the cover goes back to the tab before it.
-        var beforeScreen by remember { mutableStateOf(WorkspaceSheet.Tab.Files) }
-        LaunchedEffect(tab) { if (tab != WorkspaceSheet.Tab.Screen) beforeScreen = tab }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 WorkspaceSheet.Tab.Files -> FolderView(ws, null)

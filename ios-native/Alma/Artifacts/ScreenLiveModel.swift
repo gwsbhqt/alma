@@ -551,6 +551,10 @@ final class ScreenLiveModel: Identifiable {
     /// password typed blind on the keyboard here unlocks it (Discord: tangcuyu).
     private(set) var typeToUnlock = false
     static let typeToUnlockText = String(localized: "The lock screen can't be shown here. Type the password on the keyboard and press Return; the screen comes back by itself.")
+    /// The computer has Remote Screen turned off: stop reconnecting and keep
+    /// the disabled message on screen until an explicit reconnect.
+    private(set) var remoteScreenDisabled = false
+    static let remoteScreenDisabledText = String(localized: "Remote screen is disabled on this computer.")
     var unlockHint: String { typeToUnlock ? Self.typeToUnlockText : Self.unlockAtComputerText }
     var unlockStatus: String { typeToUnlock ? String(localized: "Locked — type the password to unlock") : String(localized: "Locked — unlock it at the computer") }
     private(set) var unlockState: ScreenUnlockState = .idle
@@ -1395,6 +1399,7 @@ final class ScreenLiveModel: Identifiable {
     /// The tunnel came back or switched between relay and LAN: wake any
     /// reconnect backoff immediately instead of waiting up to 8s.
     private func tunnelMoved() {
+        guard !remoteScreenDisabled else { return }
         redialedAt = Date()
         reconnectBackoff?.cancel()
         if holders > 0, socketLoop == nil { connect() }
@@ -1404,7 +1409,7 @@ final class ScreenLiveModel: Identifiable {
     /// keyframe, wake any stalled reconnect, and probe liveness so a dead
     /// DataChannel or half-open socket recovers automatically before a click.
     private func handleForeground() {
-        guard holders > 0 else { return }
+        guard holders > 0, !remoteScreenDisabled else { return }
         if socket == nil || !connected {
             tunnelMoved()
             return
@@ -1426,6 +1431,7 @@ final class ScreenLiveModel: Identifiable {
 
     private func connect() {
         guard socketLoop == nil, let backend else { return }
+        remoteScreenDisabled = false
         lastError = nil
         unlockAtComputer = false
         typeToUnlock = false
@@ -1467,7 +1473,7 @@ final class ScreenLiveModel: Identifiable {
                         }
                     }
                 } catch {
-                    lastError = error.localizedDescription
+                    if !remoteScreenDisabled { lastError = error.localizedDescription }
                 }
                 guard !Task.isCancelled else { return }
                 boundWatchdog?.cancel()
@@ -1482,6 +1488,10 @@ final class ScreenLiveModel: Identifiable {
                 abandonUnlock()
                 stopRTC(state: "closed")
                 rtcAttempts = 0
+                if remoteScreenDisabled {
+                    socketLoop = nil
+                    break
+                }
                 // Redial immediately after a tunnel move or healthy session (>= 5s).
                 if Date().timeIntervalSince(redialedAt) < 3.0 {
                     redialedAt = .distantPast
@@ -1977,6 +1987,7 @@ final class ScreenLiveModel: Identifiable {
             }
             if bound, frame == nil, DevFlags.screenFakeFrame { seedFakeFrame() }
         case "frame":
+            guard !remoteScreenDisabled else { return }
             guard let b64 = json["data"]?.string, !b64.isEmpty else { return }
             if !bound { bound = true; requestRTC() }
             if unlockAtComputer { unlockAtComputer = false; typeToUnlock = false }
@@ -2035,7 +2046,37 @@ final class ScreenLiveModel: Identifiable {
         case "cursor":
             if let shape = ScreenCursorShape(json), shape.id != cursorShape?.id { cursorShape = shape }
         case "error":
-            lastError = json["code"]?.string == "locked" ? Self.unlockAtComputerText : json["message"]?.string
+            if json["code"]?.string == "remote_screen_disabled" {
+                remoteScreenDisabled = true
+                frame = nil
+                pendingFrame = nil
+                pendingFrameData = nil
+                pendingSeq = nil
+                bound = false
+                connected = false
+                lastError = Self.remoteScreenDisabledText
+                boundWatchdog?.cancel()
+                boundWatchdog = nil
+                freezeLoop?.cancel()
+                freezeLoop = nil
+                stopRTC(state: "closed")
+                if let s = socket {
+                    socket = nil
+                    Task { await s.close() }
+                }
+                if otherPairing == nil || otherPairing == app.pairing?.id {
+                    app.refreshActiveIdentity()
+                } else if let other = otherPairing, let peerAPI = app.api(on: other) {
+                    let appRef = app
+                    Task { @MainActor in
+                        if let identity = try? await peerAPI.macIdentity() {
+                            appRef.learnIdentity(identity, for: other)
+                        }
+                    }
+                }
+            } else {
+                lastError = json["code"]?.string == "locked" ? Self.unlockAtComputerText : json["message"]?.string
+            }
         case "clipboard":
             // Copied on the Mac while we watch: it is the phone's now too.
             guard let text = json["text"]?.string, !text.isEmpty else { return }
@@ -2611,6 +2652,7 @@ final class ScreenLiveModel: Identifiable {
     /// Tears down a wedged socket and dials a fresh one while keeping the last
     /// picture on screen so recovery is seamless.
     private func forceReconnect(reason: String) {
+        guard !remoteScreenDisabled else { return }
         let now = Date()
         guard now.timeIntervalSince(lastForceReconnectAt) >= 2 else { return }
         lastForceReconnectAt = now
@@ -2697,6 +2739,7 @@ final class ScreenLiveModel: Identifiable {
     // MARK: - Frames
 
     private func enqueue(_ base64: String, seq: Int? = nil) {
+        guard !remoteScreenDisabled else { return }
         noteStill(bytes: base64.utf8.count * 3 / 4)
         pendingFrame = base64
         pendingFrameData = nil
@@ -2707,6 +2750,7 @@ final class ScreenLiveModel: Identifiable {
     }
 
     private func enqueue(data: Data, seq: Int? = nil) {
+        guard !remoteScreenDisabled else { return }
         noteStill(bytes: data.count)
         pendingFrameData = data
         pendingFrame = nil
@@ -2742,6 +2786,7 @@ final class ScreenLiveModel: Identifiable {
                       let img = UIImage(data: data) else { return nil }
                 return img.preparingForDisplay() ?? img
             }.value
+            if remoteScreenDisabled { break }
             if let image {
                 frame = image
                 lastFrameAt = Date()

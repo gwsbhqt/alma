@@ -1518,6 +1518,7 @@
 "Turned off at the computer" = "已在電腦上關閉";
 "This computer couldn’t turn on the privacy screen" = "這台電腦沒能開啟隱私畫面";
 "Remote screen" = "遠端螢幕";
+"Remote screen is disabled on this computer." = "這台電腦已關閉遠端螢幕。";
 "Display size" = "顯示器大小";
 "Larger text" = "大字";
 "More space" = "更多空間";

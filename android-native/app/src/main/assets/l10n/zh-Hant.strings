@@ -1309,6 +1309,7 @@
 "Larger text" = "大字";
 "More space" = "更多空間";
 "Remote screen" = "遠端螢幕";
+"Remote screen is disabled on this computer." = "這台電腦已關閉遠端螢幕。";
 "Another phone is using it. Turn this off and on again to take it back." = "另一台手機正在使用。關掉再開啟即可收回。";
 "This computer can't make a display at the phone's shape. It needs a Mac with the latest Alma." = "這台電腦無法建立手機形狀的顯示器，需要裝有最新版 Alma 的 Mac。";
 "The Mac has no screen of its own to put the display beside." = "這台 Mac 沒有自己的螢幕，無法在旁邊加顯示器。";

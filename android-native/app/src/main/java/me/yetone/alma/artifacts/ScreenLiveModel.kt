@@ -394,6 +394,10 @@ class ScreenLiveModel(private val app: AppModel, private val computer: String? =
     /** A Linux lock screen: not shown, but the password typed blind unlocks it (Discord: tangcuyu). */
     var typeToUnlock by mutableStateOf(false)
         private set
+    /** The computer has Remote Screen turned off: stop reconnecting and keep
+     *  the disabled message on screen until an explicit reconnect. */
+    var remoteScreenDisabled by mutableStateOf(false)
+        private set
     val unlockHint: String get() = if (typeToUnlock) SCREEN_TYPE_TO_UNLOCK else SCREEN_UNLOCK_AT_COMPUTER
     private var rememberPending: String? = null
     private var autoAttempt = false
@@ -959,6 +963,7 @@ class ScreenLiveModel(private val app: AppModel, private val computer: String? =
     /** The tunnel came back or switched between relay and LAN: wake any
      *  reconnect backoff immediately instead of waiting up to 8s. */
     private fun tunnelMoved() {
+        if (remoteScreenDisabled) return
         redialedAt = SystemClock.elapsedRealtime()
         reconnectBackoff?.cancel()
         if (holders > 0 && socketLoop == null) connect()
@@ -976,6 +981,7 @@ class ScreenLiveModel(private val app: AppModel, private val computer: String? =
     private fun connect() {
         if (socketLoop != null) return
         val backend = backend ?: return
+        remoteScreenDisabled = false
         lastError = null
         unlockAtComputer = false
         typeToUnlock = false
@@ -989,7 +995,7 @@ class ScreenLiveModel(private val app: AppModel, private val computer: String? =
         }
         socketLoop = app.scope.launch {
             // "Fit to phone screen" switched in Settings while the screen is open.
-            launch { androidx.compose.runtime.snapshotFlow { ScreenFitPhone.on to ScreenFitPhone.size }.collect { syncPhoneDisplay() } }
+            val fitWatch = launch { androidx.compose.runtime.snapshotFlow { ScreenFitPhone.on to ScreenFitPhone.size }.collect { syncPhoneDisplay() } }
             var attempt = 0
             while (isActive) {
                 var connectedAt = 0L
@@ -1030,7 +1036,7 @@ class ScreenLiveModel(private val app: AppModel, private val computer: String? =
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
-                    lastError = me.yetone.alma.support.ErrorText.of(e, e.toString())
+                    if (!remoteScreenDisabled) lastError = me.yetone.alma.support.ErrorText.of(e, e.toString())
                 }
                 if (!isActive) return@launch
                 boundWatchdog?.cancel()
@@ -1046,6 +1052,11 @@ class ScreenLiveModel(private val app: AppModel, private val computer: String? =
                 abandonUnlock()
                 stopRTC("closed")
                 rtcAttempts = 0
+                if (remoteScreenDisabled) {
+                    socketLoop = null
+                    fitWatch.cancel()
+                    return@launch
+                }
                 if (SystemClock.elapsedRealtime() - redialedAt < 3_000L) {
                     redialedAt = 0L
                     attempt = 0
@@ -1168,6 +1179,38 @@ class ScreenLiveModel(private val app: AppModel, private val computer: String? =
      */
     private fun handleError(message: String?, code: String?) {
         val kind = ScreenCaptureError.kind(code, message)
+        if (kind == ScreenErrorKind.Disabled) {
+            remoteScreenDisabled = true
+            frame = null
+            pendingFrame = null
+            pendingFrameB64 = null
+            pendingSeq = null
+            bound = false
+            connected = false
+            lastError = ScreenCaptureError.text(kind, message)
+            boundWatchdog?.cancel()
+            boundWatchdog = null
+            freezeLoop?.cancel()
+            freezeLoop = null
+            stopRTC("closed")
+            socket?.let { s ->
+                socket = null
+                app.scope.launch { try { s.close() } catch (_: Throwable) {} }
+            }
+            val other = computer
+            if (other == null || other == app.pairing?.id) {
+                app.refreshActiveIdentity()
+            } else {
+                val peerApi = app.api(on = other)
+                if (peerApi != null) {
+                    app.scope.launch {
+                        val identity = runCatching { peerApi.macIdentity() }.getOrNull() ?: return@launch
+                        app.learnIdentity(identity, other)
+                    }
+                }
+            }
+            return
+        }
         if (kind == ScreenErrorKind.Timeout && !hasPicture && !timeoutRetried) {
             timeoutRetried = true
             timeoutRetryTask?.cancel()
@@ -1236,6 +1279,7 @@ class ScreenLiveModel(private val app: AppModel, private val computer: String? =
                 if (target != (displayId to window?.id)) cursorAt = null
             }
             "frame" -> {
+                if (remoteScreenDisabled) return
                 val b64 = json["data"]?.string ?: return
                 if (!bound) { bound = true; requestRTC() }
                 // Pictures flow again: an earlier capture complaint is over,
@@ -1577,6 +1621,7 @@ class ScreenLiveModel(private val app: AppModel, private val computer: String? =
     /** Tears down a wedged socket and dials a fresh one while keeping the last
      *  picture on screen so recovery is seamless. */
     private fun forceReconnect(reason: String) {
+        if (remoteScreenDisabled) return
         val now = SystemClock.elapsedRealtime()
         if (now - lastForceReconnectAt < 2_000L) return
         lastForceReconnectAt = now
@@ -1673,6 +1718,7 @@ class ScreenLiveModel(private val app: AppModel, private val computer: String? =
     }
 
     private fun enqueue(data: ByteArray, seq: Int? = null) {
+        if (remoteScreenDisabled) return
         noteStill(data.size)
         pendingFrame = data
         pendingFrameB64 = null
@@ -1683,6 +1729,7 @@ class ScreenLiveModel(private val app: AppModel, private val computer: String? =
     }
 
     private fun enqueueBase64(b64: String, seq: Int? = null) {
+        if (remoteScreenDisabled) return
         noteStill(b64.length * 3 / 4)
         pendingFrame = null
         pendingFrameB64 = b64
@@ -1706,6 +1753,7 @@ class ScreenLiveModel(private val app: AppModel, private val computer: String? =
                     BitmapFactory.decodeByteArray(data, 0, data.size)?.also { it.prepareToDraw() }
                 } catch (_: Throwable) { null }
             }
+            if (remoteScreenDisabled) break
             if (image != null) {
                 frame = image.asImageBitmap()
                 lastFrameAt = Instant.now()

@@ -489,7 +489,7 @@ fun ChatView(
         val cmd = lastTool.input["command"]?.string
         if (lastTool.toolName == "Bash" && cmd != null) cmd.contains("alma cu ") || cmd.contains("alma computer-use ") else false
     }
-    val showsScreenPIP = DevFlags.screenPIP || (agentOnScreen && !screenPIPDismissed && !showWorkspace)
+    val showsScreenPIP = DevFlags.screenPIP || (app.hasScreen() && agentOnScreen && !screenPIPDismissed && !showWorkspace)
     // The agent is in the Mac's sidebar browser right now (the Browser
     // tools, or `alma iab` from the CLI). Chrome Relay (`alma browser`) is
     // the user's own Chrome and never shows here.

@@ -8,6 +8,7 @@ struct BrowserGuideCard: View {
     let guide: BrowserGuideModel
     let model: ThreadModel
     let openScreen: () -> Void
+    @AppEnvironment private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
 
@@ -43,7 +44,7 @@ struct BrowserGuideCard: View {
                 if state == .install {
                     if guide.canHelp { steps } else { elsewhere }
                 }
-                if guide.opened, state != .ready, guide.canHelp { screenButton.padding(.top, 14).padding(.leading, state == .install ? 32 : 0) }
+                if guide.opened, state != .ready, guide.canHelp, app.hasScreen() { screenButton.padding(.top, 14).padding(.leading, state == .install ? 32 : 0) }
                 if let f = guide.failure ?? folderError {
                     Text(f).font(.footnote).foregroundStyle(Theme.Text.destructive).padding(.top, 10)
                 }

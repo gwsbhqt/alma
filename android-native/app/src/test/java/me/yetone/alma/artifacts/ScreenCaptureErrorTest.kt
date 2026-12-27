@@ -12,6 +12,8 @@ class ScreenCaptureErrorTest {
         // Windows behind its lock screen: unlock it at the computer, in the phone's words.
         assertEquals(ScreenErrorKind.Locked, ScreenCaptureError.kind("locked", "Windows is showing its lock screen"))
         assertEquals(SCREEN_UNLOCK_AT_COMPUTER, ScreenCaptureError.text(ScreenErrorKind.Locked, "Windows is showing its lock screen"))
+        assertEquals(ScreenErrorKind.Disabled, ScreenCaptureError.kind("remote_screen_disabled", "Remote screen is disabled on this computer"))
+        assertEquals(SCREEN_DISABLED_TEXT, ScreenCaptureError.text(ScreenErrorKind.Disabled, "Remote screen is disabled on this computer"))
         assertEquals(ScreenErrorKind.Other, ScreenCaptureError.kind("permission_denied", "timed out"))
     }
 

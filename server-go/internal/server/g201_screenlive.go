@@ -242,6 +242,8 @@ func (s *Server) screenLiveSocket(w http.ResponseWriter, r *http.Request) bool {
 		return false // a query Go reads otherwise than URLSearchParams: Node's
 	}
 	phone := isPhoneRequest(r.Header)
+	revoked := s.revoked(r.Context(), r.Header)
+	disabled := !s.remoteScreenEnabled(r.Context())
 	if phone && s.Bridge != nil {
 		s.Bridge.PhoneSeen()
 	}
@@ -249,8 +251,59 @@ func (s *Server) screenLiveSocket(w http.ResponseWriter, r *http.Request) bool {
 	opts.RelockWhenPhoneLeaves = s.relockWhenPhoneLeaves
 	iab := s.Iab
 	opts.IceServers = func(context.Context) ([]any, error) { return iab.IceServers(), nil }
-	s.ScreenLive.ServeHTTP(w, r, opts, s.revoked(r.Context(), r.Header), phone)
+	s.ScreenLive.ServeHTTP(w, r, opts, revoked, disabled, phone)
 	return true
+}
+
+// remoteScreenIn reports whether settings.screen.remoteEnabled is explicitly true.
+// Missing, non-boolean, or unreadable settings fail closed (false).
+func remoteScreenIn(st *jsonx.Object) bool {
+	if st == nil {
+		return false
+	}
+	screen, _ := jsonx.AsObject(st.Val("screen"))
+	if screen == nil {
+		return false
+	}
+	return screen.Val("remoteEnabled") == true
+}
+
+func (s *Server) remoteScreenEnabled(ctx context.Context) bool {
+	if s.Settings == nil {
+		return false
+	}
+	st, err := s.Settings.Stored(ctx)
+	if err != nil {
+		return false
+	}
+	return remoteScreenIn(st)
+}
+
+func (s *Server) broadcastSettingsChanged() {
+	if s.Threads == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = s.Threads.Broadcast(ctx, "settings_changed", map[string]any{}, nil)
+	}()
+}
+
+// disableRemoteScreenSessions cancels any pending re-lock and closes all
+// active /ws/screen sockets with the disabled error frame. Returns true if
+// anything was cancelled or closed.
+func (s *Server) disableRemoteScreenSessions() bool {
+	if s.ScreenLive == nil {
+		return false
+	}
+	cancelled := s.ScreenLive.Hub.CancelRelock()
+	closed := s.ScreenLive.CloseAll(
+		screenlive.RemoteScreenDisabledCloseCode,
+		screenlive.RemoteScreenDisabledCode,
+		screenlive.RemoteScreenDisabledFrame(),
+	)
+	return cancelled || closed > 0
 }
 
 // relockWhenPhoneLeaves is relockWhenPhoneLeavesIn(settingsData):
@@ -285,7 +338,9 @@ func (s *Server) screenLiveDiag(w http.ResponseWriter, r *http.Request, _ []byte
 		return httpx.ErrDefer
 	}
 	d := s.ScreenLive.Hub.Diagnostics()
-	httpx.JSON(w, r, http.StatusOK, screenDiagReport(d, s.screenHelperPing(r.Context()), memRSS()))
+	rep := screenDiagReport(d, s.screenHelperPing(r.Context()), memRSS())
+	rep.Set("enabled", s.remoteScreenEnabled(r.Context()))
+	httpx.JSON(w, r, http.StatusOK, rep)
 	return nil
 }
 

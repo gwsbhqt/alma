@@ -2296,6 +2296,9 @@
             "e2eTitle": "End-to-end encryption",
             "e2eDescription": "Encrypt all traffic between your phone and this Mac so the relay server only ever sees ciphertext. Changing this re-pairs your phone.",
             "e2eDescriptionComputer": "Encrypt all traffic between your phone and this computer so the relay server only ever sees ciphertext. Changing this re-pairs your phone.",
+            "remoteScreenTitle": "Allow remote screen",
+            "remoteScreenDescription": "Let paired phones and other computers view and control this Mac's screen. Off, chat and agents still work remotely.",
+            "remoteScreenDescriptionComputer": "Let paired phones and other computers view and control this computer's screen. Off, chat and agents still work remotely.",
             "pairDescriptionE2E": "Scan with your phone camera to open Alma and connect over an encrypted channel. The QR code carries the secret key, so show it only to your own phone.",
             "accountToken": "Alma account token",
             "tokenSaved": "Saved",
@@ -7410,7 +7413,8 @@
             "disconnected": "Disconnected",
             "connect": "Connect",
             "fullScreen": "Full Screen",
-            "exitFullScreen": "Exit Full Screen"
+            "exitFullScreen": "Exit Full Screen",
+            "disabled": "Remote screen is disabled on this computer. Turn on Allow remote screen in Settings → Remote Access."
         },
         "simulator": {
             "title": "Simulator",

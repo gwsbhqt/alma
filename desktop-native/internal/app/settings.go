@@ -523,7 +523,8 @@ var settingsDefaults = map[string]any{
 	"general.autoSwitchSidebar":         true, // hds_merge.go: default on (Discord: 毛丁)
 	"general.syncSidebarHost":           true, // rc_host.go: default on (#603; Discord: tangcuyu)
 	"advanced.rtkEnabled":               true, // settings_rtk.go: electron/tools/rtkBridge.ts, default on
-	"screen.relockWhenPhoneLeaves":      true, // screen_relock_setting.go: electron/screen-relock.ts, default on
+	"screen.relockWhenPhoneLeaves":      true,  // screen_relock_setting.go: electron/screen-relock.ts, default on
+	"screen.remoteEnabled":              false, // screen_relock_setting.go: fail-closed, default off (#761)
 }
 
 // saveSettings writes the changed top-level sections back, and the main
@@ -606,12 +607,26 @@ func (a *App) applySettings(tree map[string]any) {
 		return
 	}
 	next, _ := deepCopy(tree).(map[string]any)
+	prevRemote := a.screenRemoteEnabled()
 	a.sw.base = reflect.ValueOf(next).Pointer()
 	if a.swClientOnly() { // gd1_client_settings.go: no backend, the row is all
 		a.gd1TakeTree(next)
 		a.gd1ApplyNetwork()
 	} else {
 		a.settingsTree = next
+	}
+	if nowRemote := a.screenRemoteEnabled(); nowRemote != prevRemote {
+		if nowRemote {
+			if r := a.rcRoot(); r.hds.noDisplay != nil {
+				delete(r.hds.noDisplay, herdr.LocalHostID)
+			}
+			artPrefSet(hdsNoDisplayPref+herdr.LocalHostID, false)
+		}
+		if a.hds.reg != nil {
+			if st := a.hds.reg.Running(herdr.LocalHostID); st != nil {
+				st.RefreshDisplay()
+			}
+		}
 	}
 	a.sbApplySettings(next)
 	a.a2OnSettings(next) // a2_update.go

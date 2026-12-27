@@ -1260,6 +1260,12 @@ final class AppModel {
         }
     }
 
+    /// Re-read /api/health for the active computer so its pairing's
+    /// noDisplay flag stays in sync with remote screen toggles.
+    func refreshActiveIdentity() {
+        if let api { learnMacName(api) }
+    }
+
     /// Keep what /api/health said about a pairing's computer, then fold the
     /// pairings that reach the same computer into one row (Discord: Been).
     func learnIdentity(_ identity: MacIdentity, for id: String) {
@@ -2873,6 +2879,7 @@ final class AppModel {
             }
         case "settings_changed":
             Task { await refreshSettings() }
+            if let api { learnMacName(api) }
         case "providers_changed":
             // A provider or one of its models was changed on the computer:
             // the list to pick from, and the window the ring counts against.

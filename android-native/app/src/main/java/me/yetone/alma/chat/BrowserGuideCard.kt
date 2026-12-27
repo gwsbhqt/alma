@@ -109,7 +109,7 @@ fun BrowserGuideCard(guide: BrowserGuideModel, model: ThreadModel, openScreen: (
                 if (guide.canHelp) Steps(guide)
                 else T("Open this chat in Alma on your computer: the steps and the folder are there.", IosFont.subheadline, Theme.Text.primary, Modifier.padding(top = 12.dp))
             }
-            if (guide.opened && guide.canHelp && state != BrowserGuide.Need.Ready) {
+            if (guide.opened && guide.canHelp && state != BrowserGuide.Need.Ready && LocalApp.current?.hasScreen() != false) {
                 // The two steps left take a hand on the computer; this is one.
                 GuideButton(
                     "Control the computer from here", filled = false, icon = "display", tag = "browserGuideScreen",

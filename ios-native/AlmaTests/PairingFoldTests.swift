@@ -44,6 +44,14 @@ final class PairingFoldTests: XCTestCase {
         // A server nobody is signed in to has no desktop to show.
         XCTAssertEqual(MacIdentity(healthBody: Data(#"{"status":"ok","name":"Box","display":false}"#.utf8))?.noDisplay, true)
         XCTAssertEqual(MacIdentity(healthBody: Data(#"{"status":"ok","name":"Box","display":true}"#.utf8))?.noDisplay, false)
+        // Remote screen toggle off hides screen entries even on a desktop host;
+        // missing remoteScreen stays enabled for older desktops.
+        XCTAssertEqual(MacIdentity(healthBody: Data(#"{"status":"ok","name":"Mac","remoteScreen":false}"#.utf8))?.noDisplay, true)
+        XCTAssertEqual(MacIdentity(healthBody: Data(#"{"status":"ok","name":"Mac","display":true,"remoteScreen":false}"#.utf8))?.noDisplay, true)
+        XCTAssertEqual(MacIdentity(healthBody: Data(#"{"status":"ok","name":"Mac","remoteScreen":true}"#.utf8))?.noDisplay, false)
+        XCTAssertEqual(MacIdentity(health: JSONValue.parse(#"{"status":"ok","name":"Mac","remoteScreen":false}"#)).noDisplay, true)
+        XCTAssertEqual(MacIdentity(health: JSONValue.parse(#"{"status":"ok","name":"Mac","remoteScreen":true}"#)).noDisplay, false)
+        XCTAssertEqual(MacIdentity(health: JSONValue.parse(#"{"status":"ok","name":"Mac"}"#)).noDisplay, false)
     }
 
     /// Kayphoon: Remote Desktop is left out for a server, from the first

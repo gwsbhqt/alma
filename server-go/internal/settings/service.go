@@ -42,6 +42,8 @@ type Service struct {
 	// and the merged settings: restartSettingsDependents for the parts Go
 	// holds (G21a: the Feishu/Lark bots).
 	AfterWrite func(previous, current *jsonx.Object)
+	// OnReset runs after a successful POST /api/settings/reset.
+	OnReset func()
 
 	mu sync.Mutex // Node's acquireSettingsLock, for the Go side
 }
@@ -302,6 +304,9 @@ func (s *Service) Reset(w http.ResponseWriter, r *http.Request, _ []byte, _ bool
 		log.Printf("[settings] Node bridge: %v", err)
 	}
 	cancel()
+	if s.OnReset != nil {
+		s.OnReset()
+	}
 	httpx.NoContent(w)
 	return nil
 }

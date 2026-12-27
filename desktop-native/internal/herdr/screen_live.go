@@ -30,6 +30,9 @@ const (
 	// screenVideoFreezeAfter: restart WebRTC when host's reported frames keep rising
 	// with zero decoded video frames here for this long.
 	screenVideoFreezeAfter = 6 * time.Second
+	// RemoteScreenDisabledCode is the terminal error code sent when the host
+	// has turned off Allow remote screen in Settings → Remote Access (#761).
+	RemoteScreenDisabledCode = "remote_screen_disabled"
 )
 
 // liveSocket is a socket that reconnects after min(8, 1.6^n) s until
@@ -276,8 +279,9 @@ type ScreenLiveState struct {
 	Width, Height float64
 	Still         []byte
 	// StillSeq counts stills, for image caches.
-	StillSeq uint64
-	Error    string
+	StillSeq  uint64
+	Error     string
+	ErrorCode string
 	// Video: WebRTC video shows (VideoFrame), not stills.
 	Video bool
 	// Window is the one window shown instead of the whole screen, nil for
@@ -430,6 +434,8 @@ type ScreenLive struct {
 	lastHostFrames  int
 	lastDecodedAt   time.Time
 	videoStallSince time.Time
+	// terminal stops reconnect attempts after a permanent error (e.g. remote_screen_disabled).
+	terminal bool
 }
 
 // NewScreenLive connects to b's /ws/screen.
@@ -508,6 +514,7 @@ func (l *ScreenLive) set(fn func(st *ScreenLiveState)) {
 func (l *ScreenLive) dropped() bool {
 	l.rtc.dropped()
 	l.mu.Lock()
+	terminal := l.terminal
 	l.moused = false
 	l.modesKey = ""
 	l.privacyTold = false
@@ -517,11 +524,11 @@ func (l *ScreenLive) dropped() bool {
 	l.mu.Unlock()
 	l.set(func(st *ScreenLiveState) {
 		st.LocalPointer = false
-		if st.Phase != ScreenError {
+		if !terminal && st.Phase != ScreenError {
 			st.Phase = ScreenConnecting
 		}
 	})
-	return true
+	return !terminal
 }
 
 func num(v any) float64 {
@@ -613,7 +620,33 @@ func (l *ScreenLive) receive(msg map[string]any) {
 		}
 		l.mu.Unlock()
 	case "error":
-		if s, ok := msg["message"].(string); ok {
+		code, _ := msg["code"].(string)
+		s, _ := msg["message"].(string)
+		if code == RemoteScreenDisabledCode {
+			l.mu.Lock()
+			l.terminal = true
+			l.moused = false
+			l.modesKey = ""
+			l.privacyTold = false
+			l.pingSeq = 0
+			l.lastHostFrames = 0
+			l.videoStallSince = time.Time{}
+			l.mu.Unlock()
+			l.rtc.dropped()
+			l.set(func(st *ScreenLiveState) {
+				st.Phase = ScreenError
+				st.ErrorCode = code
+				st.Error = s
+				st.Still = nil
+				st.Video = false
+				st.LocalPointer = false
+			})
+			if l.sock != nil {
+				l.sock.close()
+			}
+			return
+		}
+		if s != "" {
 			l.set(func(st *ScreenLiveState) { st.Error = s })
 		}
 	case "clipboard":

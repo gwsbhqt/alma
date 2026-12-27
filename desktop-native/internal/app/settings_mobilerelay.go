@@ -729,6 +729,9 @@ func (a *App) settingsMobileRelay(c *ui.Context, p *theme.Palette) {
 			})
 		}
 
+		// Independent Remote Screen toggle: always visible even when Mobile Relay is off.
+		a.screenRemoteCard(c, p)
+
 		a.hoSettingsBlock(c, p, st, func() { errLine(true) }) // handoff_settings.go
 
 		sAdvanced(c, p, "mobileRelay", nil, func() {

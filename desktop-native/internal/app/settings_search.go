@@ -318,6 +318,7 @@ var settingsExtra = []struct {
 	{"whisper", "settings-tts-read-notifications", "settings.readAloud.readNotifications", "Read notifications aloud", "read aloud tts notifications", ""},
 	{"bots", "settings-bots-roster", "settings.bots.heading", "Personal Bots", "personal bots soul persona dm template 个人 机器人 人格 私聊 模板 ボット боты", ""},
 	{"bots", "settings-bots-rooms", "settings.bots.roomsHeading", "Collaborative Bot Rooms", "bot rooms collaborative group goal board 协作 房间 群聊 目标看板 ルーム комнаты", ""},
+	{"mobileRelay", "settings-mobile-relay-remote-screen", "settings.mobileRelay.remoteScreenTitle", "Allow remote screen", "remote screen desktop share control view allow 远程屏幕 远程桌面 共享 控制 允许 リモート画面 화면 공유", ""},
 }
 
 // settingsDeepAnchors moves the command palette's deep links (paletteDeep,

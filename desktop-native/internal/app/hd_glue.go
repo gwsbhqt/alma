@@ -170,6 +170,16 @@ func (a *App) hdtOpenRemoteScreen(sel *hdcSel) {
 	a.navigate(herdr.ScreenRoute(sel.HostID))
 }
 
+// hdsRefreshDisplay re-queries a host's /api/health display capability after
+// its screen socket reports remote_screen_disabled.
+func (a *App) hdsRefreshDisplay(hostID string) {
+	if r := a.rcRoot().hds.reg; r != nil {
+		if st := r.Running(hostID); st != nil {
+			st.RefreshDisplay()
+		}
+	}
+}
+
 // hdsScreenOff is a computer's screen page after Disconnect: nothing is
 // captured or sent until Connect.
 func (a *App) hdsScreenOff(c *ui.Context, p *theme.Palette, name string, connect func()) {

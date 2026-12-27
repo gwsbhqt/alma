@@ -58,7 +58,7 @@ func socketRig(t *testing.T) (*Sockets, *httptest.Server) {
 	k := &Sockets{Hub: hub}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		k.ServeHTTP(w, r, ParseQuery(q), q.Get("revoked") == "1", q.Get("phone") == "1")
+		k.ServeHTTP(w, r, ParseQuery(q), q.Get("revoked") == "1", q.Get("disabled") == "1", q.Get("phone") == "1")
 	}))
 	t.Cleanup(srv.Close)
 	return k, srv

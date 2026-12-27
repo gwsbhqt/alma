@@ -481,16 +481,16 @@ func (a *App) remoteDesktopKey(c *ui.Context, host *herdr.Host, store *herdr.Sto
 	id := herdr.LocalHostID
 	if host != nil {
 		id = host.ID
-		if a.hdsNoDisplay(id) {
+	}
+	if a.hdsNoDisplay(id) {
+		return false
+	}
+	if host != nil && host.Remote {
+		if store == nil {
 			return false
 		}
-		if host.Remote {
-			if store == nil {
-				return false
-			}
-			if st := store.State(); !st.Connected || !st.Live {
-				return false
-			}
+		if st := store.State(); !st.Connected || !st.Live {
+			return false
 		}
 	}
 	a.rcRoot().navigate(herdr.ScreenRoute(id))

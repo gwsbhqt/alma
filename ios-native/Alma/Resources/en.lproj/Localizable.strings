@@ -6,6 +6,7 @@
 /* Fit to phone screen (remote desktop) */
 "Fit to phone screen" = "Fit to phone screen";
 "Remote screen" = "Remote screen";
+"Remote screen is disabled on this computer." = "Remote screen is disabled on this computer.";
 "Display size" = "Display size";
 "Larger text" = "Larger text";
 "Balanced" = "Balanced";

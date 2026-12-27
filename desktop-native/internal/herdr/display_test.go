@@ -19,6 +19,10 @@ func TestStoreLearnsNoDisplay(t *testing.T) {
 		{"a server", "", `{"status":"ok","display":false}`, true},
 		{"a server with herdr", `{"online":true}`, `{"status":"ok","display":false}`, true},
 		{"a computer", `{"online":true}`, `{"status":"ok"}`, false},
+		{"remote screen off", `{"online":true}`, `{"status":"ok","remoteScreen":false}`, true},
+		{"remote screen off with display false", `{"online":true}`, `{"status":"ok","remoteScreen":false,"display":false}`, true},
+		{"remote screen on", `{"online":true}`, `{"status":"ok","remoteScreen":true}`, false},
+		{"remote screen on headless", `{"online":true}`, `{"status":"ok","remoteScreen":true,"display":false}`, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			mux := http.NewServeMux()

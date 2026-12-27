@@ -684,7 +684,7 @@ func (s *Session) linuxOwn() bool { return s.d.OwnGrabs == "linux" }
 // Windows' lock screen takes no input from the phone without the Alma
 // Screen service: someone at the desk unlocked it, and it stays theirs.
 func (s *Session) notePhoneUnlockLocked() {
-	if s.linuxOwn() && s.now().Sub(s.lastInputAt) < 10*time.Second {
+	if s.linuxOwn() && !s.closed && s.now().Sub(s.lastInputAt) < 10*time.Second {
 		s.unlockedByPhone = true
 	}
 }

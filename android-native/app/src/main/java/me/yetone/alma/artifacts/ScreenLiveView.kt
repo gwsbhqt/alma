@@ -224,6 +224,9 @@ private fun ScreenFrozenBadge(frozen: Boolean, modifier: Modifier = Modifier) {
 private fun ScreenPicture(live: ScreenLiveModel, zoom: PageZoom, tellsCanvas: Boolean, restHeight: Float?, coverTop: Float?, onZoom: (PageZoom) -> Unit) {
     val err = live.lastError
     when {
+        live.remoteScreenDisabled -> Box(Modifier.fillMaxSize().iosBottomSafeArea(), contentAlignment = Alignment.Center) {
+            ContentUnavailable("Screen unavailable", "display.trianglebadge.exclamationmark", err ?: SCREEN_DISABLED_TEXT)
+        }
         !live.connected && err != null && live.frame == null -> Box(Modifier.fillMaxSize().iosBottomSafeArea(), contentAlignment = Alignment.Center) {
             ContentUnavailable("Couldn't reach the computer", "wifi.exclamationmark", err) {
                 BorderedButton("Try Again") { live.reconnect() }

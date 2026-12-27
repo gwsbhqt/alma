@@ -356,6 +356,14 @@ export interface AppSettings {
         e2eEncryption?: boolean;
     };
 
+    // Screen sharing / remote control settings.
+    // remoteEnabled is strict opt-in (missing/false rejects /ws/screen).
+    // relockWhenPhoneLeaves defaults to true (only explicit false disables).
+    screen?: {
+        remoteEnabled?: boolean;
+        relockWhenPhoneLeaves?: boolean;
+    };
+
     // What opens on launch / Dock click (electron/remoteLaunch.ts). `lastHostId`
     // and `lastWindow` are written by main only; a settings save keeps the stored ones.
     remoteLaunch?: {

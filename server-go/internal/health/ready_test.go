@@ -1,6 +1,7 @@
 package health
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -47,5 +48,41 @@ func TestGetSaysNoDisplay(t *testing.T) {
 		if got, want := strings.Contains(w.Body.String(), `"display":false`), headless != nil && headless(); got != want {
 			t.Fatalf("display:false said %v, want %v: %s", got, want, w.Body.String())
 		}
+	}
+}
+
+func TestGetRemoteScreen(t *testing.T) {
+	cases := []struct {
+		name     string
+		headless func() bool
+		remote   func(context.Context) bool
+		wantRS   string // empty = omitted
+		wantNoD  bool
+	}{
+		{"nil remote nil headless", nil, nil, "", false},
+		{"remote false non-headless", func() bool { return false }, func(context.Context) bool { return false }, `"remoteScreen":false`, true},
+		{"remote true non-headless", func() bool { return false }, func(context.Context) bool { return true }, `"remoteScreen":true`, false},
+		{"remote true headless", func() bool { return true }, func(context.Context) bool { return true }, `"remoteScreen":true`, true},
+		{"remote false headless", func() bool { return true }, func(context.Context) bool { return false }, `"remoteScreen":false`, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &Service{Headless: tc.headless, RemoteScreen: tc.remote}
+			w := httptest.NewRecorder()
+			if err := s.Get(w, httptest.NewRequest(http.MethodGet, "/api/health", nil), nil, false); err != nil {
+				t.Fatal(err)
+			}
+			body := w.Body.String()
+			if tc.wantRS == "" {
+				if strings.Contains(body, `"remoteScreen"`) {
+					t.Fatalf("unexpected remoteScreen field: %s", body)
+				}
+			} else if !strings.Contains(body, tc.wantRS) {
+				t.Fatalf("want %s in %s", tc.wantRS, body)
+			}
+			if got := strings.Contains(body, `"display":false`); got != tc.wantNoD {
+				t.Fatalf("display:false got %v, want %v: %s", got, tc.wantNoD, body)
+			}
+		})
 	}
 }

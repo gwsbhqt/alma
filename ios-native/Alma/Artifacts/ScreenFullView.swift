@@ -1268,7 +1268,11 @@ struct ScreenFullView: View {
     // MARK: - Picture
 
     @ViewBuilder private var content: some View {
-        if !live.connected, let err = live.lastError, live.frame == nil {
+        if live.remoteScreenDisabled {
+            ContentUnavailableView {
+                Label("Screen unavailable", systemImage: "display.trianglebadge.exclamationmark")
+            } description: { Text(live.lastError ?? ScreenLiveModel.remoteScreenDisabledText) }
+        } else if !live.connected, let err = live.lastError, live.frame == nil {
             ContentUnavailableView {
                 Label("Couldn't reach the computer", systemImage: "wifi.exclamationmark")
             } description: { Text(err) } actions: {

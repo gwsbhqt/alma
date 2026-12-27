@@ -54,8 +54,12 @@ class PairingFoldTest {
     @Test fun aServerWithoutADesktopSaysSo() {
         fun of(json: String) = MacIdentity.of(JsonValue.parse(json))!!.noDisplay
         assertTrue(of("""{"status":"ok","display":false}"""))
+        // Remote screen toggle off hides screen entries even on a desktop host.
+        assertTrue(of("""{"status":"ok","remoteScreen":false}"""))
+        assertTrue(of("""{"status":"ok","display":true,"remoteScreen":false}"""))
         // A computer with one, and a server too old to say, keep it.
         assertFalse(of("""{"status":"ok","display":true}"""))
+        assertFalse(of("""{"status":"ok","remoteScreen":true}"""))
         assertFalse(of("""{"status":"ok"}"""))
     }
 }

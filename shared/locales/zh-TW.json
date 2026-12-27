@@ -2256,6 +2256,9 @@
             "e2eTitle": "端到端加密",
             "e2eDescription": "加密手機與這台電腦之間的全部流量，中繼伺服器只能看到密文。修改此項需要重新配對手機。",
             "e2eDescriptionComputer": "加密手機與這台電腦之間的全部流量，中繼伺服器只能看到密文。修改此項需要重新配對手機。",
+            "remoteScreenTitle": "允許遠端螢幕",
+            "remoteScreenDescription": "允許已配對的手機和其他電腦檢視並操控這台 Mac 的螢幕。關閉後，對話和 agent 仍可遠端使用。",
+            "remoteScreenDescriptionComputer": "允許已配對的手機和其他電腦檢視並操控這台電腦的螢幕。關閉後，對話和 agent 仍可遠端使用。",
             "pairDescriptionE2E": "用手機相機掃描 QR Code 即可開啟 Alma 並透過加密通道連線。QR Code 包含金鑰，只展示給自己的手機。",
             "accountToken": "Alma 帳號權杖",
             "tokenSaved": "已儲存",
@@ -7264,7 +7267,8 @@
             "disconnected": "已中斷連線",
             "connect": "連線",
             "fullScreen": "全螢幕",
-            "exitFullScreen": "退出全螢幕"
+            "exitFullScreen": "退出全螢幕",
+            "disabled": "這台電腦已關閉遠端螢幕。請在「設定 → 遠端存取」中開啟「允許遠端螢幕」。"
         },
         "simulator": {
             "title": "模擬器",

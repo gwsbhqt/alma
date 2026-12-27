@@ -1304,6 +1304,12 @@ class AppModel {
         }
     }
 
+    /** Re-read /api/health for the active computer so its pairing's
+     *  noDisplay flag stays in sync with remote screen toggles. */
+    fun refreshActiveIdentity() {
+        api?.let(::learnMacName)
+    }
+
     /** Asks about the paired computers not on screen, unless that was done
      *  in the last [minGapMs]: the device menus and Settings share one answer. */
     suspend fun probePresence(minGapMs: Long = 10_000L) {
@@ -2674,7 +2680,10 @@ class AppModel {
                 val tid = e.threadId
                 if (tid != null && visibleThread?.threadId != tid) failedReplies = failedReplies + tid
             }
-            "settings_changed" -> scope.launch { refreshSettings() }
+            "settings_changed" -> {
+                scope.launch { refreshSettings() }
+                api?.let(::learnMacName)
+            }
             // A provider or one of its models was changed on the computer:
             // the list to pick from, and the window the ring counts against.
             "providers_changed" -> {

@@ -1759,6 +1759,7 @@ func New(cfg Config) *Server {
 	s.Capture = &capturehost.Service{Node: s.Bridge.CaptureHost, NodeUp: func() bool { return s.Child.Addr() != "" }} // B98, G23
 	// G472, after Capture: it looks there.
 	s.Health.Headless = s.headless()
+	s.Health.RemoteScreen = s.remoteScreenEnabled
 	s.Capture.Register(r)
 	s.NativePower = &nativepower.Service{ // G23
 		Idle:      func() bool { return s.idleFor("NATIVEPOWER") },
@@ -2012,20 +2013,31 @@ func New(cfg Config) *Server {
 		})
 	}
 	{
-		// Sync project sort / order settings changes to mobile clients over /ws/threads
-		// (mobile opens /ws/threads rather than /ws/settings; Discord: 不想睡觉).
+		// Sync project sort / order and remote screen toggle changes to mobile
+		// clients over /ws/threads (mobile opens /ws/threads rather than
+		// /ws/settings; Discord: 不想睡觉).
 		prev := s.Settings.AfterWrite
 		s.Settings.AfterWrite = func(previous, current *jsonx.Object) {
 			if prev != nil {
 				prev(previous, current)
 			}
-			if s.Threads != nil && projectSortUIChanged(previous, current) {
-				go func() {
-					ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-					defer cancel()
-					_ = s.Threads.Broadcast(ctx, "settings_changed", map[string]any{}, nil)
-				}()
+			prevRS, curRS := remoteScreenIn(previous), remoteScreenIn(current)
+			if prevRS != curRS {
+				if !curRS {
+					s.disableRemoteScreenSessions()
+				}
+				s.broadcastSettingsChanged()
+			} else if s.Threads != nil && projectSortUIChanged(previous, current) {
+				s.broadcastSettingsChanged()
 			}
+		}
+		prevReset := s.Settings.OnReset
+		s.Settings.OnReset = func() {
+			if prevReset != nil {
+				prevReset()
+			}
+			s.disableRemoteScreenSessions()
+			s.broadcastSettingsChanged()
 		}
 	}
 	if s.Registry.Enabled(workspaces.Group) {
@@ -2591,13 +2603,10 @@ func (s *Server) syncBroadcast(channel string, msg []byte) bool {
 	return true
 }
 
-// onNodeSettingsSync kicks Go's auto-archiver when Node wrote app_settings
-// directly (a deferred PUT /api/settings or Node-side write) and broadcast
-// settings_updated without running s.Settings.AfterWrite.
+// onNodeSettingsSync handles settings_updated frames Node broadcast after
+// writing app_settings directly (bypassing s.Settings.AfterWrite): tears down
+// Go /ws/screen sessions if Remote Screen is off and kicks Go's auto-archiver.
 func (s *Server) onNodeSettingsSync(msg []byte) {
-	if s.trash == nil || !s.Registry.Enabled(threadshttp.Group) {
-		return
-	}
 	v, err := jsonx.Parse(msg)
 	if err != nil {
 		return
@@ -2606,7 +2615,16 @@ func (s *Server) onNodeSettingsSync(msg []byte) {
 	if !ok || o.Val("type") != "settings_updated" {
 		return
 	}
-	if data, ok := jsonx.AsObject(o.Val("data")); ok && threadshttp.AutoArchiveDays(data) > 0 {
+	data, ok := jsonx.AsObject(o.Val("data"))
+	if !ok {
+		return
+	}
+	if !remoteScreenIn(data) {
+		if s.disableRemoteScreenSessions() {
+			s.broadcastSettingsChanged()
+		}
+	}
+	if s.trash != nil && s.Registry.Enabled(threadshttp.Group) && threadshttp.AutoArchiveDays(data) > 0 {
 		s.trash.KickAutoArchive()
 	}
 }

@@ -190,6 +190,50 @@ func (h *Hub) LiveSockets() int {
 	return h.liveSockets
 }
 
+// CancelRelock clears any pending or owed re-lock and clears unlockedByPhone
+// on active sessions so turning Remote Screen off does not lock the computer
+// when those sockets close. Returns true if a pending/owed relock or session
+// flag was cleared.
+func (h *Hub) CancelRelock() bool {
+	cancelled := false
+	h.mu.Lock()
+	if h.owedRelock {
+		h.owedRelock = false
+		cancelled = true
+	}
+	if h.relock != nil {
+		h.relock.cancel()
+		h.relock = nil
+		cancelled = true
+	}
+	sessions := make([]*Session, 0, len(h.sessions))
+	for _, s := range h.sessions {
+		sessions = append(sessions, s)
+	}
+	h.mu.Unlock()
+	for _, s := range sessions {
+		s.mu.Lock()
+		if s.unlockedByPhone {
+			s.unlockedByPhone = false
+			cancelled = true
+		}
+		s.mu.Unlock()
+	}
+	// Re-clear in case a session was mid-endLocked while we released h.mu.
+	h.mu.Lock()
+	if h.owedRelock {
+		h.owedRelock = false
+		cancelled = true
+	}
+	if h.relock != nil {
+		h.relock.cancel()
+		h.relock = nil
+		cancelled = true
+	}
+	h.mu.Unlock()
+	return cancelled
+}
+
 // Close ends the session: its socket closed.
 func (s *Session) Close() {
 	s.mu.Lock()

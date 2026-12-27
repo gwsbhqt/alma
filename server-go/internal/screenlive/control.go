@@ -621,7 +621,7 @@ func (s *Session) checkLockLocked(wake bool) {
 		if win != nil {
 			// The phone typed the password itself (its keyboard on the
 			// lock screen, not the unlock card): it unlocked it.
-			if changed && !now && s.now().Sub(s.lastInputAt) < 10*time.Second {
+			if changed && !now && !s.closed && s.now().Sub(s.lastInputAt) < 10*time.Second {
 				s.unlockedByPhone = true
 			}
 			if now {
@@ -720,7 +720,9 @@ func (s *Session) unlockLocked(password string) {
 		switch outcome {
 		case "unlocked":
 			s.unlockFailures = 0
-			s.unlockedByPhone = true
+			if !s.closed {
+				s.unlockedByPhone = true
+			}
 			unlockedNow = true
 		case "not_locked":
 			s.unlockFailures = 0

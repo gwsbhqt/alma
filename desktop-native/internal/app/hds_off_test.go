@@ -182,6 +182,7 @@ func TestHdsHerdrOnlyRoutes(t *testing.T) {
 		t.Errorf("⌘⇧A with only this computer went to %q", r)
 	}
 	scr := herdr.ScreenRoute(herdr.LocalHostID)
+	a.settingsTree = map[string]any{"general": map[string]any{"almaEnabled": false}, "screen": map[string]any{"remoteEnabled": true}}
 	a.navigate(scr)
 	tt.Frame()
 	if a.cvRoute() != scr {

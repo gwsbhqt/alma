@@ -15,7 +15,7 @@ enum PairingPresence: Equatable, Sendable {
 
 /// What /api/health says about the computer behind a pairing: its name and
 /// its own id (`deviceId`, servers from 0.4.1540 on), and whether it has no
-/// desktop to show (`display: false`, a server nobody is signed in to).
+/// desktop to show (`display: false` or `remoteScreen: false`).
 struct MacIdentity: Equatable, Sendable {
     var name: String?
     var deviceId: String?
@@ -28,12 +28,20 @@ struct MacIdentity: Equatable, Sendable {
     }
 
     init(health json: JSONValue?) {
-        self.init(name: json?["name"]?.string, deviceId: json?["deviceId"]?.string, noDisplay: json?["display"]?.bool == false)
+        self.init(
+            name: json?["name"]?.string,
+            deviceId: json?["deviceId"]?.string,
+            noDisplay: json?["display"]?.bool == false || json?["remoteScreen"]?.bool == false
+        )
     }
 
     init?(healthBody data: Data) {
         guard let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
-        self.init(name: o["name"] as? String, deviceId: o["deviceId"] as? String, noDisplay: o["display"] as? Bool == false)
+        self.init(
+            name: o["name"] as? String,
+            deviceId: o["deviceId"] as? String,
+            noDisplay: (o["display"] as? Bool == false) || (o["remoteScreen"] as? Bool == false)
+        )
     }
 
     private static func clean(_ s: String?) -> String? {

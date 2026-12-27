@@ -119,7 +119,14 @@ import {
 import { hermesToolMiddleware } from '@ai-sdk-tool/parser';
 import { WebSocketServer, WebSocket } from 'ws';
 import { attachIabLiveSocket } from './iab-live';
-import { attachScreenLiveSocket, screenLiveDiagnostics } from './screen-live';
+import { attachScreenLiveSocket, closeAllScreenLiveSockets, screenLiveDiagnostics } from './screen-live';
+import {
+    REMOTE_SCREEN_DISABLED_CLOSE_CODE,
+    REMOTE_SCREEN_DISABLED_CODE,
+    remoteScreenDisabledErrorFrame,
+    remoteScreenEnabled,
+    remoteScreenEnabledIn,
+} from './screen-remote';
 import { parseFitParam } from './screen-phone-display';
 import { relockWhenPhoneLeavesIn } from './screen-relock';
 import { attachChromeLiveSocket } from './chrome-live';
@@ -7647,11 +7654,14 @@ export class APIServer {
             const dataDir = app?.getPath ? app.getPath('userData') : process.cwd();
             const deviceId = stableDeviceId(dataDir);
             const version = app?.getVersion ? app.getVersion() : process.env.ALMA_VERSION || '';
+            const remoteScreen = remoteScreenEnabledIn(databaseService.getSettings()?.settingsData);
             res.json({
                 status: 'ok',
                 timestamp: new Date().toISOString(),
                 name: macDisplayName(),
                 ...(deviceId ? { deviceId } : {}),
+                remoteScreen,
+                ...(remoteScreen ? {} : { display: false }),
                 ...(uid !== undefined ? { uid } : {}),
                 ...(this.isDaemon ? { daemon: true, ...(dataDir ? { dataDir } : {}) } : {}),
                 ...(version ? { version } : {}),
@@ -7662,7 +7672,8 @@ export class APIServer {
         // each session's mode, frames and freezes, the video's stats and
         // capture watchdog, the helper, and the main thread's stalls.
         this.app.get('/api/screen-live/diag', (_req, res) => {
-            void screenLiveDiagnostics().then(
+            const enabled = remoteScreenEnabledIn(databaseService.getSettings()?.settingsData);
+            void screenLiveDiagnostics(enabled).then(
                 d => res.json(d),
                 e => res.status(500).json({ error: e instanceof Error ? e.message : String(e) })
             );
@@ -19586,6 +19597,20 @@ Write it in the same language as the user's message (or the agent's reply if the
         if (mergedSettings.team) {
             this.syncTeamHostFromSettings();
         }
+
+        // Remote Screen toggle: close active /ws/screen sessions (without
+        // re-locking the computer) when turned off, and notify mobile/peers
+        // over /ws/threads so they refresh /api/health.
+        if (remoteScreenEnabled(existingData) !== remoteScreenEnabled(mergedSettings)) {
+            if (!remoteScreenEnabled(mergedSettings)) {
+                closeAllScreenLiveSockets(
+                    REMOTE_SCREEN_DISABLED_CLOSE_CODE,
+                    REMOTE_SCREEN_DISABLED_CODE,
+                    remoteScreenDisabledErrorFrame()
+                );
+            }
+            this.broadcastThreadSync('settings_changed', {});
+        }
     }
 
     /** The Go-bridged turns (go-turn-bridge.ts); null unless the Go server launched us. */
@@ -21930,6 +21955,12 @@ Write it in the same language as the user's message (or the agent's reply if the
     private applySettingsResetEffects(): void {
         invalidateNetworkSettingsCache();
         setCustomDeviceName(undefined);
+        closeAllScreenLiveSockets(
+            REMOTE_SCREEN_DISABLED_CLOSE_CODE,
+            REMOTE_SCREEN_DISABLED_CODE,
+            remoteScreenDisabledErrorFrame()
+        );
+        this.broadcastThreadSync('settings_changed', {});
         // Windows shell preference may have changed — re-resolve on next spawn.
         try {
             const raw = databaseService.getSettings();
@@ -24862,6 +24893,20 @@ Write it in the same language as the user's message (or the agent's reply if the
                 // Plugin UI for a native client (input box, quick pick, confirm, status bar, notifications).
                 attachPluginUIHostSocket(ws);
             } else if (path === '/ws/screen') {
+                // Strict opt-in: fail closed unless settings.screen.remoteEnabled === true.
+                if (!remoteScreenEnabledIn(databaseService.getSettings()?.settingsData)) {
+                    try {
+                        ws.send(remoteScreenDisabledErrorFrame());
+                    } catch {
+                        /* closing anyway */
+                    }
+                    try {
+                        ws.close(REMOTE_SCREEN_DISABLED_CLOSE_CODE, REMOTE_SCREEN_DISABLED_CODE);
+                    } catch {
+                        /* already closed */
+                    }
+                    return;
+                }
                 // Live view + remote control of the Mac's whole screen (the phone's Screen tab / PIP).
                 // Electron display ids; on Wayland they are small output numbers, 0 included.
                 const displayParam = url.searchParams.get('display');

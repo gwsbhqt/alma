@@ -4,12 +4,17 @@ package app
 // nothing to show there, so its tab, its row and its buttons leave that
 // computer out by themselves (Discord: Kayphoon).
 
+import "github.com/yetone/alma/desktop-native/internal/herdr"
+
 const hdsNoDisplayPref = "alma.herdr.noDisplay."
 
 // hdsNoDisplay says whether the computer said it has no desktop. The last
 // answer is kept: without it Remote Desktop's tab showed at each launch
 // until that computer was reached.
 func (a *App) hdsNoDisplay(id string) bool {
+	if id == herdr.LocalHostID && !a.screenRemoteEnabled() {
+		return true
+	}
 	s := &a.rcRoot().hds
 	none, kept := s.noDisplay[id]
 	if !kept {

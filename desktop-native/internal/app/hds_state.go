@@ -637,6 +637,19 @@ func (a *App) hdsScreenPath() string {
 // the other side.
 func (a *App) hdsShortcuts(c *ui.Context) {
 	route := a.cvRoute()
+	r := a.rcRoot() // a remote chat's ⌘⇧A goes to this computer's herdr
+	if r.hds.reg != nil && route == herdr.ScreenRoute(herdr.LocalHostID) && !a.screenRemoteEnabled() {
+		a.hdtCloseRemote(herdr.LocalHostID)
+		if a.hds.lastScreen == route {
+			a.hds.lastScreen = ""
+		}
+		if r.hdsHasOtherComputer() {
+			r.hdsReplace(r.hdsScreenPath())
+		} else {
+			r.hdsReplace(r.hdsSidePath(a.hdsShownHerdrOn()))
+		}
+		route = a.cvRoute()
+	}
 	agents := herdr.IsAgentsPath(route)
 	if _, _, screen := hdsRouteOf(route); screen {
 		a.hds.lastScreen = route
@@ -654,7 +667,6 @@ func (a *App) hdsShortcuts(c *ui.Context) {
 	if off := a.hds.screenOff; off != "" && route != herdr.ScreenRoute(off) {
 		a.hds.screenOff = "" // left the page: the next visit connects
 	}
-	r := a.rcRoot() // a remote chat's ⌘⇧A goes to this computer's herdr
 	if r.hds.reg == nil {
 		return
 	}

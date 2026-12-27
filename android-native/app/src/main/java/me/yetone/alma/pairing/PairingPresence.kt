@@ -22,13 +22,17 @@ enum class PairingPresence { Online, Offline }
 /**
  * What /api/health says about the computer behind a pairing: its name, its
  * own id (servers from 0.4.1540 on), and whether it has no desktop to show
- * (`display: false`, a server nobody is signed in to).
+ * (`display: false` or `remoteScreen: false`).
  */
 data class MacIdentity(val name: String?, val deviceId: String?, val noDisplay: Boolean = false) {
     companion object {
         fun of(json: JsonValue?): MacIdentity? {
             json ?: return null
-            return MacIdentity(json["name"]?.string?.trim()?.ifEmpty { null }, json["deviceId"]?.string?.trim()?.ifEmpty { null }, json["display"]?.bool == false)
+            return MacIdentity(
+                json["name"]?.string?.trim()?.ifEmpty { null },
+                json["deviceId"]?.string?.trim()?.ifEmpty { null },
+                json["display"]?.bool == false || json["remoteScreen"]?.bool == false,
+            )
         }
     }
 }

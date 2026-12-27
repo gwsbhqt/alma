@@ -340,9 +340,12 @@ var (
 )
 
 func (s *Session) handleInputLocked(msg *jsonx.Object) {
+	if s.closed {
+		return
+	}
 	typ := msg.Val("type")
 	// Heard from: a phone that reports its stats is watched for silence from then on.
-	if !s.closed && (s.heardAt != nil || typ == "viewer_stats") {
+	if s.heardAt != nil || typ == "viewer_stats" {
 		t := s.now()
 		s.heardAt = &t
 	}

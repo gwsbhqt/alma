@@ -15,6 +15,19 @@ import (
 // Path is the phone's Screen tab (and PIP) socket.
 const Path = "/ws/screen"
 
+// Error wire contract when settings.screen.remoteEnabled is not true.
+const (
+	RemoteScreenDisabledCode      = "remote_screen_disabled"
+	RemoteScreenDisabledMessage   = "Remote screen is disabled on this computer"
+	RemoteScreenDisabledCloseCode = 4403
+)
+
+// RemoteScreenDisabledFrame returns the JSON error frame sent before closing
+// a /ws/screen socket when Remote Screen is disabled.
+func RemoteScreenDisabledFrame() []byte {
+	return jsonx.Marshal(obj("type", "error", "code", RemoteScreenDisabledCode, "message", RemoteScreenDisabledMessage))
+}
+
 // ParseQuery is server.ts's /ws/screen options from the query
 // (URLSearchParams.get: the first value).
 func ParseQuery(q map[string][]string) Options {
@@ -55,13 +68,20 @@ type Sockets struct {
 	Hub *Hub
 
 	mu     sync.Mutex
+	all    map[*wsConn]*liveEntry
 	phones map[*wsConn]bool
 }
 
+type liveEntry struct {
+	sess    *Session
+	closing bool
+}
+
 // ServeHTTP runs one socket until it closes. revoked: a paired phone that
-// was removed (closed 4403 at once); phone: a paired phone's socket (the
-// ones ClosePhones closes).
-func (k *Sockets) ServeHTTP(w http.ResponseWriter, r *http.Request, opts Options, revoked, phone bool) {
+// was removed (closed 4403 at once); disabled: settings.screen.remoteEnabled
+// is not true (sends the JSON error frame and closes 4403 without opening a
+// Hub session); phone: a paired phone's socket (the ones ClosePhones closes).
+func (k *Sockets) ServeHTTP(w http.ResponseWriter, r *http.Request, opts Options, revoked, disabled, phone bool) {
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true, CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
 		return
@@ -73,20 +93,43 @@ func (k *Sockets) ServeHTTP(w http.ResponseWriter, r *http.Request, opts Options
 		c.wait()
 		return
 	}
+	if disabled {
+		c.SendText(RemoteScreenDisabledFrame())
+		c.closeAfterQueued(RemoteScreenDisabledCloseCode, RemoteScreenDisabledCode)
+		c.wait()
+		return
+	}
+	entry := &liveEntry{}
+	k.mu.Lock()
+	if k.all == nil {
+		k.all = map[*wsConn]*liveEntry{}
+	}
+	k.all[c] = entry
 	if phone {
-		k.mu.Lock()
 		if k.phones == nil {
 			k.phones = map[*wsConn]bool{}
 		}
 		k.phones[c] = true
-		k.mu.Unlock()
-		defer func() {
-			k.mu.Lock()
-			delete(k.phones, c)
-			k.mu.Unlock()
-		}()
 	}
+	k.mu.Unlock()
+	defer func() {
+		k.mu.Lock()
+		delete(k.all, c)
+		if phone {
+			delete(k.phones, c)
+		}
+		k.mu.Unlock()
+	}()
 	s := k.Hub.Open(c, opts)
+	k.mu.Lock()
+	if entry.closing {
+		k.mu.Unlock()
+		s.Close()
+		c.wait()
+		return
+	}
+	entry.sess = s
+	k.mu.Unlock()
 	for {
 		_, data, err := ws.Read(context.Background())
 		if err != nil {
@@ -106,6 +149,30 @@ func (k *Sockets) ClosePhones(code int, reason string) {
 	for c := range k.phones {
 		c.closeAfterQueued(websocket.StatusCode(code), reason)
 	}
+}
+
+// CloseAll closes every active /ws/screen socket (phones and desktop viewers),
+// dropping queued frames so errFrame is sent first, immediately closing each
+// Session (stopping capture/RTC/input/awake without waiting for the peer's
+// close ack), and closing each socket with code/reason.
+// Returns the number of sockets closed.
+func (k *Sockets) CloseAll(code int, reason string, errFrame []byte) int {
+	k.mu.Lock()
+	sessions := make([]*Session, 0, len(k.all))
+	n := 0
+	for c, entry := range k.all {
+		entry.closing = true
+		if entry.sess != nil {
+			sessions = append(sessions, entry.sess)
+		}
+		c.replaceAndClose(errFrame, websocket.StatusCode(code), reason)
+		n++
+	}
+	k.mu.Unlock()
+	for _, s := range sessions {
+		s.Close()
+	}
+	return n
 }
 
 // wsConn is a session's Conn: frames go out in order through a queue, as
@@ -173,6 +240,24 @@ func (c *wsConn) closeAfterQueued(code websocket.StatusCode, reason string) {
 	c.mu.Unlock()
 }
 
+// replaceAndClose drops any queued frames (e.g. pending JPEGs), queues only
+// errFrame (when non-empty), and closes with code/reason.
+func (c *wsConn) replaceAndClose(errFrame []byte, code websocket.StatusCode, reason string) {
+	c.mu.Lock()
+	if !c.closing {
+		c.closing, c.code, c.reason = true, code, reason
+		if len(errFrame) > 0 {
+			c.queue = []wsFrame{{websocket.MessageText, errFrame}}
+			c.buffered = len(errFrame)
+		} else {
+			c.queue = nil
+			c.buffered = 0
+		}
+		c.cond.Signal()
+	}
+	c.mu.Unlock()
+}
+
 func (c *wsConn) wait() { <-c.done }
 
 func (c *wsConn) writeLoop() {
@@ -186,7 +271,9 @@ func (c *wsConn) writeLoop() {
 			code, reason := c.code, c.reason
 			c.mu.Unlock()
 			if code != 0 {
+				force := time.AfterFunc(time.Second, func() { _ = c.ws.CloseNow() })
 				_ = c.ws.Close(code, reason)
+				force.Stop()
 			} else {
 				_ = c.ws.CloseNow()
 			}
@@ -200,6 +287,9 @@ func (c *wsConn) writeLoop() {
 		cancel()
 		c.mu.Lock()
 		c.buffered -= len(f.b)
+		if c.buffered < 0 {
+			c.buffered = 0
+		}
 		if err != nil {
 			c.closing, c.queue, c.buffered = true, nil, 0
 			c.mu.Unlock()

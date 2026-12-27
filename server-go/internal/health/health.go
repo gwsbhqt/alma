@@ -58,6 +58,9 @@ type Service struct {
 	// Headless says this computer has no desktop to show (a server, a
 	// container); nil or false: it has one, or that isn't known yet.
 	Headless func() bool
+	// RemoteScreen reports whether settings.screen.remoteEnabled is true.
+	// nil leaves the field omitted so unit tests and legacy callers keep their shape.
+	RemoteScreen func(context.Context) bool
 
 	deviceID string
 
@@ -91,9 +94,15 @@ func (s *Service) Get(w http.ResponseWriter, r *http.Request, _ []byte, _ bool) 
 	if id := s.DeviceID(); id != "" {
 		o.Set("deviceId", id)
 	}
-	if s.Headless != nil && s.Headless() {
-		// Remote Desktop has nothing to show: the desktop and the phones
-		// leave it out for this computer (Discord: Kayphoon).
+	headless := s.Headless != nil && s.Headless()
+	remoteEnabled := true
+	if s.RemoteScreen != nil {
+		remoteEnabled = s.RemoteScreen(r.Context())
+		o.Set("remoteScreen", remoteEnabled)
+	}
+	if headless || !remoteEnabled {
+		// Remote Desktop has nothing to show, or remote screen is turned off:
+		// the desktop and the phones leave it out for this computer (Discord: Kayphoon).
 		o.Set("display", false)
 	}
 	if uid := os.Getuid(); uid >= 0 { // -1 on Windows

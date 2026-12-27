@@ -406,6 +406,53 @@ const watchCursorShape = (who: symbol, deliver: ((msg: CursorShapeMsg) => void) 
     }
 };
 let liveSockets = 0;
+// Every active `/ws/screen` socket (phones and desktop viewers) with hooks to
+// clear its unlockedByPhone flag and immediately tear down its session when
+// Remote Screen is turned off.
+const activeScreenSockets = new Map<
+    WebSocket,
+    {
+        cancelRelock: () => void;
+        disable: (code: number, reason: string, errorFrame?: string) => void;
+    }
+>();
+
+/**
+ * Clears any pending or owed re-lock and clears unlockedByPhone on active
+ * sockets so turning Remote Screen off does not lock the computer behind the
+ * user's back when those sockets close.
+ */
+export function cancelPendingRelock(): boolean {
+    let cancelled = false;
+    if (relockOwed) {
+        relockOwed = false;
+        cancelled = true;
+    }
+    if (relockTimer) {
+        clearTimeout(relockTimer);
+        relockTimer = null;
+        cancelled = true;
+    }
+    for (const entry of activeScreenSockets.values()) {
+        entry.cancelRelock();
+    }
+    return cancelled;
+}
+
+/**
+ * Terminates every active `/ws/screen` socket (phones and desktop viewers),
+ * cancelling any pending re-lock first, tearing down each session immediately
+ * (stopping pump/WebRTC/capture/held-keys without waiting for peer close ack),
+ * sending an optional error frame, and closing with a short terminate fallback.
+ */
+export function closeAllScreenLiveSockets(code = 4403, reason = 'remote_screen_disabled', errorFrame?: string): number {
+    cancelPendingRelock();
+    const entries = [...activeScreenSockets.values()];
+    for (const entry of entries) {
+        entry.disable(code, reason, errorFrame);
+    }
+    return entries.length;
+}
 // The privacy screen over the computer's monitors while a phone that wants
 // it is connected (screen-privacy.ts): Windows and macOS, through the
 // native app (on macOS the helper's shot_display leaves it out too,
@@ -441,7 +488,7 @@ const loopLag = new LoopLagMonitor(st => {
 });
 
 /** Every number of the Screen tab at once: GET /api/screen-live/diag. */
-export async function screenLiveDiagnostics(): Promise<Record<string, unknown>> {
+export async function screenLiveDiagnostics(enabled?: boolean): Promise<Record<string, unknown>> {
     let helperPing: Record<string, unknown> = { available: computerUseManager.isAvailable() };
     if (process.platform === 'darwin' && computerUseManager.isAvailable()) {
         const started = Date.now();
@@ -457,6 +504,7 @@ export async function screenLiveDiagnostics(): Promise<Record<string, unknown>> 
     }
     const used = process.memoryUsage();
     return {
+        ...(enabled !== undefined ? { enabled } : {}),
         at: new Date().toISOString(),
         sessions: [...diagSessions.values()].map(f => f()),
         helper: helperPing,
@@ -751,9 +799,40 @@ export function attachScreenLiveSocket(ws: WebSocket, options: ScreenLiveOptions
     // Screen service (with it, checkLock notes the unlock): someone at the
     // desk unlocked it, and it stays theirs.
     const notePhoneUnlock = () => {
-        if (process.platform === 'linux' && Date.now() - lastInputAt < 10_000) unlockedByPhone = true;
+        if (!closed && process.platform === 'linux' && Date.now() - lastInputAt < 10_000) unlockedByPhone = true;
     };
     liveSockets += 1;
+    activeScreenSockets.set(ws, {
+        cancelRelock: () => {
+            unlockedByPhone = false;
+        },
+        disable: (code, reason, errorFrame) => {
+            unlockedByPhone = false;
+            end(true);
+            if (errorFrame && ws.readyState === 1) {
+                try {
+                    ws.send(errorFrame);
+                } catch {
+                    /* closing anyway */
+                }
+            }
+            try {
+                ws.close(code, reason);
+            } catch {
+                /* already closed */
+            }
+            if (typeof ws.terminate === 'function') {
+                const force = setTimeout(() => {
+                    try {
+                        ws.terminate();
+                    } catch {
+                        /* already closed */
+                    }
+                }, 1_000);
+                force.unref?.();
+            }
+        },
+    });
     if (macChromeRestore) {
         clearTimeout(macChromeRestore);
         macChromeRestore = null;
@@ -1564,7 +1643,7 @@ export function attachScreenLiveSocket(ws: WebSocket, options: ScreenLiveOptions
         if (win) {
             // The phone typed the password itself (its keyboard on the lock
             // screen, not the unlock card): it unlocked it.
-            if (changed && !locked && Date.now() - lastInputAt < 10_000) unlockedByPhone = true;
+            if (changed && !locked && !closed && Date.now() - lastInputAt < 10_000) unlockedByPhone = true;
             if (locked) unlockedByPhone = relockOwed = false;
             sendStatus();
             return;
@@ -1639,7 +1718,7 @@ export function attachScreenLiveSocket(ws: WebSocket, options: ScreenLiveOptions
                   : await computerUseManager.unlockScreen(password);
             if (r.outcome === 'unlocked') {
                 unlockFailures = 0;
-                unlockedByPhone = true;
+                if (!closed) unlockedByPhone = true;
                 unlockedNow = true;
             } else if (r.outcome === 'not_locked') {
                 unlockFailures = 0;
@@ -1722,9 +1801,10 @@ export function attachScreenLiveSocket(ws: WebSocket, options: ScreenLiveOptions
     };
 
     const handleInput = (msg: Record<string, unknown>) => {
+        if (closed) return;
         // Heard from (the socket or the video's data channel): a phone that
         // reports its stats is watched for silence from then on.
-        if (!closed && (heardAt !== null || msg.type === 'viewer_stats')) heardAt = Date.now();
+        if (heardAt !== null || msg.type === 'viewer_stats') heardAt = Date.now();
         if (msg.type === 'frame_ack' || msg.type === 'viewer_stats' || msg.type === 'viewer_log') {
             handleViewer(msg);
             return;
@@ -2636,6 +2716,7 @@ export function attachScreenLiveSocket(ws: WebSocket, options: ScreenLiveOptions
         setCursorHiddenBy(cursorClaim, false);
         watchCursorShape(cursorClaim, null);
         liveSockets = Math.max(0, liveSockets - 1);
+        activeScreenSockets.delete(ws);
         unsubscribePrivacy();
         if (leaving) privacyScreen.release(ws);
         else privacyScreen.releaseLater(ws);

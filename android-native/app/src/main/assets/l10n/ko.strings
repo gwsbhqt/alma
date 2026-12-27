@@ -1518,6 +1518,7 @@
 "Turned off at the computer" = "컴퓨터에서 꺼짐";
 "This computer couldn’t turn on the privacy screen" = "이 컴퓨터에서 화면 가리기를 켜지 못했어요";
 "Remote screen" = "원격 화면";
+"Remote screen is disabled on this computer." = "이 컴퓨터에서 원격 화면이 꺼져 있어요.";
 "Display size" = "디스플레이 크기";
 "Larger text" = "글자 크게";
 "More space" = "더 넓은 여백";

@@ -301,3 +301,21 @@ func TestFirstModelSwitchNeedsRebuild(t *testing.T) {
 		needs(t, r, "GET", "", false)
 	})
 }
+
+func TestResetCallsOnReset(t *testing.T) {
+	r := newRig(t, true)
+	called := 0
+	r.svc.OnReset = func() { called++ }
+	// 404 when nothing is stored: OnReset must NOT run.
+	w, err := r.do(t, r.svc.Reset, "POST", "")
+	if err != nil || w.Code != 404 || called != 0 {
+		t.Fatalf("empty reset: err=%v code=%d called=%d", err, w.Code, called)
+	}
+	if _, err := r.do(t, r.svc.Put, "PUT", `{"screen":{"remoteEnabled":true}}`); err != nil {
+		t.Fatal(err)
+	}
+	w, err = r.do(t, r.svc.Reset, "POST", "")
+	if err != nil || w.Code != 204 || called != 1 {
+		t.Fatalf("reset: err=%v code=%d called=%d", err, w.Code, called)
+	}
+}
