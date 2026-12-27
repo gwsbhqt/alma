@@ -78,10 +78,13 @@ type liveEntry struct {
 }
 
 // ServeHTTP runs one socket until it closes. revoked: a paired phone that
-// was removed (closed 4403 at once); disabled: settings.screen.remoteEnabled
-// is not true (sends the JSON error frame and closes 4403 without opening a
-// Hub session); phone: a paired phone's socket (the ones ClosePhones closes).
-func (k *Sockets) ServeHTTP(w http.ResponseWriter, r *http.Request, opts Options, revoked, disabled, phone bool) {
+// was removed (closed 4403 at once); disabled: reports whether
+// settings.screen.remoteEnabled is not true (checked both before registering
+// and again after registering in k.all, before Hub.Open, to close the TOCTOU
+// window with CloseAll; sends the JSON error frame and closes 4403 without
+// opening a Hub session); phone: a paired phone's socket (the ones ClosePhones
+// closes).
+func (k *Sockets) ServeHTTP(w http.ResponseWriter, r *http.Request, opts Options, revoked bool, disabled func() bool, phone bool) {
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true, CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
 		return
@@ -93,7 +96,7 @@ func (k *Sockets) ServeHTTP(w http.ResponseWriter, r *http.Request, opts Options
 		c.wait()
 		return
 	}
-	if disabled {
+	if disabled != nil && disabled() {
 		c.SendText(RemoteScreenDisabledFrame())
 		c.closeAfterQueued(RemoteScreenDisabledCloseCode, RemoteScreenDisabledCode)
 		c.wait()
@@ -120,6 +123,14 @@ func (k *Sockets) ServeHTTP(w http.ResponseWriter, r *http.Request, opts Options
 		}
 		k.mu.Unlock()
 	}()
+	// Re-check after registration so a concurrent disable+CloseAll cannot slip
+	// between the fast-path check and k.all insertion.
+	if disabled != nil && disabled() {
+		c.SendText(RemoteScreenDisabledFrame())
+		c.closeAfterQueued(RemoteScreenDisabledCloseCode, RemoteScreenDisabledCode)
+		c.wait()
+		return
+	}
 	s := k.Hub.Open(c, opts)
 	k.mu.Lock()
 	if entry.closing {

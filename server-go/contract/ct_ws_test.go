@@ -309,6 +309,9 @@ func TestWsSimulatorOffline(t *testing.T) {
 }
 
 func TestWsScreenOffline(t *testing.T) {
+	c := newClient(t)
+	// Remote screen is default-off; enable it for this test and restore on cleanup.
+	ctPatchSettingsUndo(t, c, map[string]any{"screen": map[string]any{"remoteEnabled": true}})
 	// No real capture: the sandboxed server has no Computer Use helper, so
 	// the first frame is a status that says so.
 	// route: WS /ws/screen
@@ -316,6 +319,18 @@ func TestWsScreenOffline(t *testing.T) {
 	m := w.waitFor(0, 10*time.Second, "status", isType("status"))
 	assertShape(t, "screen status", m, obj{"type": "status", "bound": false, "error": "string", "mode": "string",
 		"width": "number", "height": "number", "scale": "number", "locked": "bool"})
+}
+
+func TestWsScreenDisabledByDefault(t *testing.T) {
+	// Default-off (fail closed): without enabling settings.screen.remoteEnabled,
+	// /ws/screen sends the disabled error frame and closes with 4403.
+	// route: WS /ws/screen
+	msgs := wsaExpectClose(t, "/ws/screen", 4403, "remote_screen_disabled", "error")
+	assertShape(t, "remote_screen_disabled error", msgs[0], obj{
+		"type":    "error",
+		"code":    "remote_screen_disabled",
+		"message": "Remote screen is disabled on this computer",
+	})
 }
 
 func TestWsHerdrOffline(t *testing.T) {

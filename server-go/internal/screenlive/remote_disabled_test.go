@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -39,7 +40,7 @@ func TestRemoteScreenDisabledRejectsWithoutSideEffects(t *testing.T) {
 	k := &Sockets{Hub: hub}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		k.ServeHTTP(w, r, ParseQuery(q), q.Get("revoked") == "1", q.Get("disabled") == "1", q.Get("phone") == "1")
+		k.ServeHTTP(w, r, ParseQuery(q), q.Get("revoked") == "1", func() bool { return q.Get("disabled") == "1" }, q.Get("phone") == "1")
 	}))
 	t.Cleanup(srv.Close)
 
@@ -96,7 +97,7 @@ func TestCloseAllTerminatesPhoneAndDesktopAndCancelsRelock(t *testing.T) {
 	k := &Sockets{Hub: hub}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		k.ServeHTTP(w, r, ParseQuery(q), false, false, q.Get("phone") == "1")
+		k.ServeHTTP(w, r, ParseQuery(q), false, nil, q.Get("phone") == "1")
 	}))
 	t.Cleanup(srv.Close)
 
@@ -210,17 +211,17 @@ func TestReplaceAndCloseDropsQueuedFrames(t *testing.T) {
 		if err != nil {
 			return
 		}
-		c := newWSConn(ws)
-		// Hold the queue lock while pushing stale frames so replaceAndClose
-		// deterministically drops them before writeLoop drains them.
-		c.mu.Lock()
+		// Construct wsConn before starting writeLoop so replaceAndClose
+		// deterministically drops queued stale frames before draining.
+		c := &wsConn{ws: ws, done: make(chan struct{})}
+		c.cond = sync.NewCond(&c.mu)
 		c.queue = append(c.queue,
 			wsFrame{websocket.MessageBinary, []byte{0x01, 0x02, 0x03}},
 			wsFrame{websocket.MessageText, []byte(`{"type":"frame","data":"stale"}`)},
 		)
 		c.buffered = 3 + len(`{"type":"frame","data":"stale"}`)
-		c.mu.Unlock()
 		c.replaceAndClose(RemoteScreenDisabledFrame(), RemoteScreenDisabledCloseCode, RemoteScreenDisabledCode)
+		go c.writeLoop()
 		c.wait()
 	}))
 	defer srv.Close()
@@ -274,7 +275,7 @@ func TestCloseAllStopsSessionImmediatelyAndIgnoresClosedInput(t *testing.T) {
 	})
 	k := &Sockets{Hub: hub}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		k.ServeHTTP(w, r, ParseQuery(r.URL.Query()), false, false, true)
+		k.ServeHTTP(w, r, ParseQuery(r.URL.Query()), false, nil, true)
 	}))
 	t.Cleanup(srv.Close)
 
@@ -324,6 +325,76 @@ func TestCloseAllStopsSessionImmediatelyAndIgnoresClosedInput(t *testing.T) {
 	}
 	if got := lockCalls.Load(); got != 0 {
 		t.Fatalf("expected 0 lock_screen calls after closed session, got %d", got)
+	}
+}
+
+func TestRemoteScreenDisabledTOCTOURace(t *testing.T) {
+	t.Setenv("ALMA_USER_DATA_DIR", t.TempDir())
+	clock := newFakeClock()
+	var helperCalls atomic.Int32
+	var awakeCalls atomic.Int32
+	var disabledChecks atomic.Int32
+	hub := NewHub(Deps{
+		Helper: helperFunc(func(_ context.Context, _ string, _ string, _ any, _ time.Duration) (any, error) {
+			helperCalls.Add(1)
+			return jsonx.NewObject(), nil
+		}),
+		HelperAvailable: func() bool { return true },
+		KeepDisplayOn: func() func() {
+			awakeCalls.Add(1)
+			return func() {}
+		},
+		Now:        clock.Now,
+		AfterFunc:  clock.AfterFunc,
+		ReadFile:   func(string) ([]byte, error) { return nil, errors.New("no such file") },
+		RemoveFile: func(string) error { return nil },
+		TempDir:    t.TempDir(),
+	})
+	k := &Sockets{Hub: hub}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		k.ServeHTTP(w, r, ParseQuery(r.URL.Query()), false, func() bool {
+			// Simulate flipping remoteEnabled=false between the pre-register check
+			// and the post-register re-check.
+			return disabledChecks.Add(1) >= 2
+		}, true)
+	}))
+	t.Cleanup(srv.Close)
+
+	c := dialScreen(t, srv, "phone=1")
+	msg, err := readMsg(t, c)
+	if err != nil {
+		t.Fatalf("expected error frame before close, got %v", err)
+	}
+	if msg.Val("type") != "error" || msg.Val("code") != RemoteScreenDisabledCode || msg.Val("message") != RemoteScreenDisabledMessage {
+		t.Fatalf("unexpected error frame: %s", jsonx.MarshalString(msg))
+	}
+	if _, err := readMsg(t, c); websocket.CloseStatus(err) != RemoteScreenDisabledCloseCode {
+		t.Fatalf("expected close 4403, got %v", err)
+	}
+	waitLive(t, k, 0)
+	for i := 0; i < 200; i++ {
+		k.mu.Lock()
+		allN, phoneN := len(k.all), len(k.phones)
+		k.mu.Unlock()
+		if allN == 0 && phoneN == 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	k.mu.Lock()
+	allN, phoneN := len(k.all), len(k.phones)
+	k.mu.Unlock()
+	if allN != 0 || phoneN != 0 {
+		t.Fatalf("expected maps empty after TOCTOU reject, got all=%d phones=%d", allN, phoneN)
+	}
+	if got := disabledChecks.Load(); got != 2 {
+		t.Fatalf("expected 2 disabled checks (pre- and post-register), got %d", got)
+	}
+	if got := helperCalls.Load(); got != 0 {
+		t.Fatalf("expected zero helper calls on TOCTOU reject, got %d", got)
+	}
+	if got := awakeCalls.Load(); got != 0 {
+		t.Fatalf("expected zero KeepDisplayOn calls on TOCTOU reject, got %d", got)
 	}
 }
 

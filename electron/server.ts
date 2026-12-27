@@ -24926,6 +24926,8 @@ Write it in the same language as the user's message (or the agent's reply if the
                     bin: url.searchParams.get('bin') === '1',
                     // Settings → Remote Access → "Lock the computer again when the phone leaves".
                     relockWhenPhoneLeaves: () => relockWhenPhoneLeavesIn(databaseService.getSettings()?.settingsData),
+                    // Re-checked inside attachScreenLiveSocket after registering in activeScreenSockets.
+                    remoteScreenEnabled: () => remoteScreenEnabledIn(databaseService.getSettings()?.settingsData),
                 });
             } else if (path === '/ws/chrome') {
                 // Remote Browser: one tab of this computer's Chrome, through the Chrome Relay extension.

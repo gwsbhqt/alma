@@ -243,7 +243,7 @@ func (s *Server) screenLiveSocket(w http.ResponseWriter, r *http.Request) bool {
 	}
 	phone := isPhoneRequest(r.Header)
 	revoked := s.revoked(r.Context(), r.Header)
-	disabled := !s.remoteScreenEnabled(r.Context())
+	disabled := func() bool { return !s.remoteScreenEnabled(r.Context()) }
 	if phone && s.Bridge != nil {
 		s.Bridge.PhoneSeen()
 	}

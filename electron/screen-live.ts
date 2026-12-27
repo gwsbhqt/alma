@@ -108,6 +108,7 @@ import { openWindowsScreen } from './screen-windows';
 import { nativeScreenLock, nativeScreenPrivacy, nativeScreenState } from './window-capture-native-host';
 import { PrivacyScreen } from './screen-privacy';
 import { previousWindow } from './screen-previous-window';
+import { REMOTE_SCREEN_DISABLED_CLOSE_CODE, REMOTE_SCREEN_DISABLED_CODE, remoteScreenDisabledErrorFrame } from './screen-remote';
 import { screenCursorPlan } from './screen-cursor';
 import { FrameFlow, LoopLagMonitor, type FlowSnapshot } from './screen-frame-flow';
 import { foldScroll, parseScrollInfo, ScrollInfoWatch, type PendingScroll } from './screen-scroll';
@@ -144,6 +145,12 @@ export interface ScreenLiveOptions {
      * Absent: locked again.
      */
     relockWhenPhoneLeaves?: () => boolean;
+    /**
+     * Settings → Remote Access → "Allow remote screen" (screen-remote.ts).
+     * Checked both before entering session setup and again right after
+     * registering in activeScreenSockets (before starting capture/pump/status).
+     */
+    remoteScreenEnabled?: () => boolean;
 }
 
 /** How long a socket opened with `?fit=` waits for the phone's display before showing the Mac's own meanwhile. */
@@ -682,6 +689,24 @@ export function captureErrorFor(e: unknown): { message: string; code?: string; r
 }
 
 export function attachScreenLiveSocket(ws: WebSocket, options: ScreenLiveOptions = {}): void {
+    const rejectDisabled = () => {
+        if (ws.readyState === 1) {
+            try {
+                ws.send(remoteScreenDisabledErrorFrame());
+            } catch {
+                /* closing anyway */
+            }
+        }
+        try {
+            ws.close(REMOTE_SCREEN_DISABLED_CLOSE_CODE, REMOTE_SCREEN_DISABLED_CODE);
+        } catch {
+            /* already closed */
+        }
+    };
+    if (options.remoteScreenEnabled && !options.remoteScreenEnabled()) {
+        rejectDisabled();
+        return;
+    }
     let closed = false;
     let seq = 0;
     let rtc: RtcSession | null = null;
@@ -789,7 +814,7 @@ export function attachScreenLiveSocket(ws: WebSocket, options: ScreenLiveOptions
     let unlockPausedUntil = 0;
     // This session unlocked the Mac: lock it again when the phone leaves,
     // so a remote unlock never leaves the desk open.
-    let unlockedByPhone = claimPendingRelock();
+    let unlockedByPhone = false;
     // The phone said it is leaving (its page closed, not a dropped network).
     let leaving = false;
     // A Linux desktop unlocked just after the phone typed into its lock
@@ -801,7 +826,6 @@ export function attachScreenLiveSocket(ws: WebSocket, options: ScreenLiveOptions
     const notePhoneUnlock = () => {
         if (!closed && process.platform === 'linux' && Date.now() - lastInputAt < 10_000) unlockedByPhone = true;
     };
-    liveSockets += 1;
     activeScreenSockets.set(ws, {
         cancelRelock: () => {
             unlockedByPhone = false;
@@ -833,6 +857,15 @@ export function attachScreenLiveSocket(ws: WebSocket, options: ScreenLiveOptions
             }
         },
     });
+    // Re-check immediately after registering in activeScreenSockets and before
+    // claiming relock, incrementing liveSockets, or starting capture/pump/status.
+    if (options.remoteScreenEnabled && !options.remoteScreenEnabled()) {
+        activeScreenSockets.delete(ws);
+        rejectDisabled();
+        return;
+    }
+    unlockedByPhone = claimPendingRelock();
+    liveSockets += 1;
     if (macChromeRestore) {
         clearTimeout(macChromeRestore);
         macChromeRestore = null;
