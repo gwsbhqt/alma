@@ -148,6 +148,9 @@ type Prompt struct {
 	SystemPrompt      string `json:"systemPrompt"`
 	DynamicContext    string `json:"dynamicContext"`
 	FileMemoryContext string `json:"fileMemoryContext"`
+	// Once are blocks the dynamic context carries only when the history does
+	// not (turnprep.Head.Once).
+	Once []string `json:"once,omitempty"`
 }
 
 var weekdays = [...]string{"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}
@@ -319,9 +322,10 @@ func Assemble(f *Facts) Prompt {
 		threadNote = "\n\nTHREAD ID - Your current thread ID is: " + f.ThreadID +
 			". Use this when creating thread-specific files (e.g., .alma/todos-" + f.ThreadID + ".md)." + threadNote
 	}
-	moodText := f.Mood.EmotionPrompt + f.Mood.FatiguePrompt + p.SelfiePrompt
-	if plain || f.ACP {
-		moodText = ""
+	var moodText string
+	var once []string
+	if !plain && !f.ACP {
+		moodText, once = splitMood(f.Mood.EmotionPrompt, f.Mood.FatiguePrompt, p.SelfiePrompt)
 	}
 	dynamic := dateReminder +
 		moodText +
@@ -352,7 +356,7 @@ func Assemble(f *Facts) Prompt {
 	if bp := strings.TrimSpace(f.BotIdentityPrompt); bp != "" {
 		sp.WriteString("\n\n" + bp)
 	}
-	return Prompt{SystemPrompt: sp.String(), DynamicContext: dynamic, FileMemoryContext: p.FileMemoryContext}
+	return Prompt{SystemPrompt: sp.String(), DynamicContext: dynamic, FileMemoryContext: p.FileMemoryContext, Once: once}
 }
 
 // acpHead is turn-prompt.ts's head for an ACP agent: identity, system info,

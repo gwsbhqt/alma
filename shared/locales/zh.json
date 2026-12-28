@@ -2445,6 +2445,24 @@
                 "description": "本机账本，记录每次运行实际经过的系统地点——只含预定义地点，绝不含提示词、名称、参数、输出或身份。✓=完成回执，!=明确失败，?=无可靠回执。它只存在于这台机器上；在对话里 @倒后镜 即可查看分析。",
                 "freeze": "冻结快照",
                 "freezeHint": "不可变纯文本，仅公开列——你看到的就是你可以选择分享的全部。"
+            },
+            "sharedPages": {
+                "title": "已分享的网页",
+                "description": "发布到 share.alma.now 的交互式卡片链接。可随时查看访问量、管理密码或停止分享。",
+                "empty": "暂无已分享的卡片。点击任意卡片右上角的分享图标即可生成网页链接。",
+                "serverConfig": "分享服务器",
+                "serverConfigHint": "默认使用 Alma 官方分享服务，也可配置自托管的 share-server 地址。",
+                "serverUrl": "分享服务器地址",
+                "apiToken": "API 令牌（可选）",
+                "tokenConfigured": "已配置",
+                "tokenPlaceholder": "可选的 Bearer 或自托管 API 令牌",
+                "tokenConfiguredPlaceholder": "已配置 — 输入新令牌可覆盖",
+                "clearToken": "清除令牌",
+                "resetDefault": "恢复默认",
+                "configSaved": "已保存分享服务器设置",
+                "configReset": "已恢复默认分享服务器",
+                "tokenCleared": "已清除 API 令牌",
+                "invalidUrl": "服务器地址必须以 http:// 或 https:// 开头"
             }
         },
         "usage": {
@@ -2694,7 +2712,7 @@
             },
             "settleThread": {
                 "label": "标记完成并前往下一个对话",
-                "description": "将当前对话标记为完成并打开下一个；对已完成的对话再按一次则恢复"
+                "description": "将当前对话（包括 Agent 对话）标记为完成并打开下一个；对已完成的对话再按一次则恢复"
             },
             "archiveConversation": {
                 "label": "归档对话",
@@ -7502,6 +7520,7 @@
             "unsupportedAgent": "请更新电脑上的 Alma，才能在这里阅读 {{name}} 的对话。在此之前请使用屏幕视图。",
             "queued_other": "{{count}} 条排队中",
             "sendQueuedNow": "立即发送",
+            "queuedTaken": "智能体已经收到这条消息，改不了了。",
             "sentWhileWorking": "在工作中发送",
             "quote": "引用",
             "recap": "回顾",
@@ -7719,6 +7738,13 @@
             "backToList": "移回列表",
             "moved": "已移到稍后 · {{when}}",
             "changeFailed": "无法更新稍后状态：{{error}}"
+        },
+        "done": {
+            "menu": "完成",
+            "section": "已完成",
+            "back": "已移回列表",
+            "busy": "这个对话还没结束",
+            "changeFailed": "无法更新完成状态：{{error}}"
         },
         "widget": {
             "thisComputer": "这台电脑",
@@ -8431,15 +8457,18 @@
         "room": {
             "roleLead": "主导",
             "roleReviewer": "审核",
-            "addMember": "+ 成员",
-            "done": "完成",
+            "members": "成员",
+            "addToRoom": "添加到房间",
+            "removeMember": "移除 {{name}}",
+            "modelOwn": "{{model}} · 该机器人自己的模型",
+            "modelRoom": "{{model}} · 房间的模型",
+            "modelDefault": "{{model}} · 默认模型",
             "resume": "继续",
             "pause": "暂停",
             "pausedByUser": "已被用户暂停",
             "pausedReason": "已暂停：{{reason}}",
             "hideGoal": "隐藏目标",
-            "showGoal": "显示目标",
-            "manageMembers": "管理成员："
+            "showGoal": "显示目标"
         },
         "goal": {
             "title": "目标：{{title}}",
@@ -8472,5 +8501,40 @@
             "autoMore": "{{a}}、{{b}} 和另外 {{n}} 位",
             "create": "创建房间"
         }
+    },
+    "cards": {
+        "untitled": "交互式卡片",
+        "shared": "已分享",
+        "openInBrowser": "在浏览器中打开",
+        "openFailed": "无法在浏览器中打开卡片",
+        "shareWebPage": "分享为网页",
+        "manageShare": "管理分享链接",
+        "linkCopied": "链接已复制到剪贴板",
+        "shareUpdated": "已更新分享页面 · 链接已复制",
+        "updateShare": "更新内容",
+        "updateAvailable": "有新内容可同步",
+        "syncUpdate": "同步更新",
+        "views_one": "{{count}} 次浏览",
+        "views_other": "{{count}} 次浏览",
+        "locked": "已设密码",
+        "unlocked": "公开链接",
+        "passcode": "访问密码",
+        "passcodePlaceholder": "输入访问密码…",
+        "passcodeNewPlaceholder": "输入新密码…",
+        "setPasscode": "设置",
+        "changePasscode": "修改",
+        "removePasscode": "移除",
+        "passcodeSet": "已启用访问密码保护",
+        "passcodeRemoved": "已移除访问密码",
+        "expiresNever": "永久有效",
+        "expiresOn": "有效期至 {{date}}",
+        "ttlNever": "永久",
+        "expiryUpdated": "已更新有效期",
+        "saveHtml": "导出 HTML",
+        "stopSharing": "停止分享",
+        "unshared": "已停止分享",
+        "errorAuth": "请先登录或在「设置 → 数据」中配置分享服务器令牌后再发布网页。",
+        "errorUnreachable": "无法连接到分享服务器，请检查网络或在「设置 → 数据」中核对服务器地址。",
+        "openShareSettings": "分享设置"
     }
 }

@@ -2447,6 +2447,24 @@
                 "description": "A local ledger of the system waypoints each run passed through — predefined locations only, never prompts, names, arguments, outputs or identity. ✓ = completion receipt, ! = explicit failure, ? = no reliable receipt. It stays on this machine; ask @Rearview in chat to explore it.",
                 "freeze": "Freeze snapshot",
                 "freezeHint": "Immutable plain text, public columns only — exactly what you could choose to share."
+            },
+            "sharedPages": {
+                "title": "Shared Web Pages",
+                "description": "Interactive cards published as web links on share.alma.now. Manage passcodes, expirations, or stop sharing at any time.",
+                "empty": "No active shared cards yet. Click the Share icon on any card to publish a link.",
+                "serverConfig": "Share Server",
+                "serverConfigHint": "Use the default Alma share host or configure your own self-hosted share-server.",
+                "serverUrl": "Share Server URL",
+                "apiToken": "API Token (optional)",
+                "tokenConfigured": "Configured",
+                "tokenPlaceholder": "Optional Bearer or self-host API token",
+                "tokenConfiguredPlaceholder": "Configured — enter a new token to replace",
+                "clearToken": "Clear Token",
+                "resetDefault": "Reset to Default",
+                "configSaved": "Share server settings saved",
+                "configReset": "Reset to default share server",
+                "tokenCleared": "API token cleared",
+                "invalidUrl": "Server URL must start with http:// or https://"
             }
         },
         "usage": {
@@ -2696,7 +2714,7 @@
             },
             "settleThread": {
                 "label": "Mark Done and Next",
-                "description": "Mark the open thread Done and open the next one; again on a Done thread puts it back"
+                "description": "Mark the open conversation Done, an agent chat too, and open the next one; again on a Done one puts it back"
             },
             "archiveConversation": {
                 "label": "Archive Conversation",
@@ -7518,6 +7536,7 @@
             "queued_one": "Queued",
             "queued_other": "{{count}} queued",
             "sendQueuedNow": "Send now",
+            "queuedTaken": "The agent already has this message, so it can't be changed any more.",
             "sentWhileWorking": "Sent while working",
             "quote": "Quote",
             "recap": "Recap",
@@ -7743,6 +7762,13 @@
             "backToList": "Back to list",
             "moved": "Moved to Later · {{when}}",
             "changeFailed": "Couldn't update Later: {{error}}"
+        },
+        "done": {
+            "menu": "Done",
+            "section": "Done",
+            "back": "Back in the list",
+            "busy": "This chat isn't finished yet",
+            "changeFailed": "Couldn't update Done: {{error}}"
         },
         "widget": {
             "thisComputer": "this computer",
@@ -8455,15 +8481,18 @@
         "room": {
             "roleLead": "Lead",
             "roleReviewer": "Rev",
-            "addMember": "+ Member",
-            "done": "Done",
+            "members": "Members",
+            "addToRoom": "Add to room",
+            "removeMember": "Remove {{name}}",
+            "modelOwn": "{{model}} · set on this bot",
+            "modelRoom": "{{model}} · the room's model",
+            "modelDefault": "{{model}} · default model",
             "resume": "Resume",
             "pause": "Pause",
             "pausedByUser": "Paused by user",
             "pausedReason": "Paused: {{reason}}",
             "hideGoal": "Hide Goal",
-            "showGoal": "Show Goal",
-            "manageMembers": "Manage members:"
+            "showGoal": "Show Goal"
         },
         "goal": {
             "title": "Goal: {{title}}",
@@ -8496,5 +8525,40 @@
             "autoMore": "{{a}}, {{b}} & {{n}} more",
             "create": "Create room"
         }
+    },
+    "cards": {
+        "untitled": "Interactive Card",
+        "shared": "Shared",
+        "openInBrowser": "Open in browser",
+        "openFailed": "Couldn't open card in browser",
+        "shareWebPage": "Share as web page",
+        "manageShare": "Manage shared link",
+        "linkCopied": "Link copied to clipboard",
+        "shareUpdated": "Updated shared page · Link copied",
+        "updateShare": "Update",
+        "updateAvailable": "Update available",
+        "syncUpdate": "Sync update",
+        "views_one": "{{count}} view",
+        "views_other": "{{count}} views",
+        "locked": "Locked",
+        "unlocked": "Public link",
+        "passcode": "Passcode",
+        "passcodePlaceholder": "Enter passcode…",
+        "passcodeNewPlaceholder": "New passcode…",
+        "setPasscode": "Set",
+        "changePasscode": "Change",
+        "removePasscode": "Remove",
+        "passcodeSet": "Passcode protection enabled",
+        "passcodeRemoved": "Passcode removed",
+        "expiresNever": "Never expires",
+        "expiresOn": "Expires {{date}}",
+        "ttlNever": "Never",
+        "expiryUpdated": "Link expiration updated",
+        "saveHtml": "Save HTML",
+        "stopSharing": "Stop sharing",
+        "unshared": "Stopped sharing",
+        "errorAuth": "Sign in or configure a share server token in Settings → Data to publish web pages.",
+        "errorUnreachable": "Could not reach the share server. Check your network or Share Server URL in Settings → Data.",
+        "openShareSettings": "Share settings"
     }
 }

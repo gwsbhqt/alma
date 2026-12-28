@@ -348,6 +348,9 @@ func (a *App) Close() {
 	for id := range a.rc.kids {
 		a.rc.kids[id].Close()
 	}
+	for id := range a.rc.docks {
+		a.rc.docks[id].Close()
+	}
 	a.nwCloseKids() // nw_window.go
 	if a.rc.parent != nil || a.nwExtra() {
 		if a.socket != nil {
@@ -530,10 +533,10 @@ func (a *App) refetchLive(id string) {
 
 func (a *App) fetchThreads() {
 	c := a.client
-	if c == nil {
+	if c == nil || a.rc.dock { // a dock App lists none (ux34_side_home.go)
 		return
 	}
-	seq := a.threadsFetchSeq.Add(1)
+	seq, asked := a.threadsFetchSeq.Add(1), time.Now()
 	// The list honors Show External Chats from the first fetch: a kept
 	// "on" left channel chats (Telegram…) out after a start or reload
 	// until the More menu was opened (Discord: doraemon).
@@ -556,6 +559,8 @@ func (a *App) fetchThreads() {
 					live = append(live, t)
 				}
 			}
+			a.ux34Adopt(live, asked)
+			a.ux34ShareOld(c)
 			a.threads = live
 			a.threadsReady = true
 			a.ux25SettleLoaded()  // ux25_autosettle.go
@@ -814,9 +819,16 @@ func (a *App) openThread(id string) {
 }
 
 // fetchThread loads a thread and folds the snapshot in through the ledger.
-func (a *App) fetchThread(id string) {
+func (a *App) fetchThread(id string) { a.fetchThreadThen(id, nil) }
+
+// fetchThreadThen is fetchThread with then (nil for none) run once the answer
+// is in place, or failed.
+func (a *App) fetchThreadThen(id string, then func()) {
 	c := a.client
 	if c == nil || id == "" {
+		if then != nil {
+			then()
+		}
 		return
 	}
 	ts := a.state(id)
@@ -828,6 +840,9 @@ func (a *App) fetchThread(id string) {
 	go func() {
 		snap, err := c.ThreadWindow(a.ctx, id, ltTail, "", 0) // lt_window.go
 		a.update(func() {
+			if then != nil {
+				defer then()
+			}
 			elapsed := time.Since(started)
 			ts := a.states[id]
 			if ts == nil {
@@ -1058,6 +1073,7 @@ func (a *App) mergeThreadMeta(t api.Thread) {
 		return
 	}
 	a.sbTouch()
+	a.ux34AdoptRow(&t, time.Now())
 	if neverListed(t) {
 		a.threads = slices.DeleteFunc(a.threads, func(x api.Thread) bool { return x.ID == t.ID })
 		return

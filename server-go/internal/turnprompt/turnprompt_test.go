@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -22,11 +23,12 @@ import (
 )
 
 type golden struct {
-	Name               string `json:"name"`
-	SystemPromptLength int    `json:"systemPromptLength"`
-	SystemPromptSha256 string `json:"systemPromptSha256"`
-	DynamicContext     string `json:"dynamicContext"`
-	FileMemoryContext  string `json:"fileMemoryContext"`
+	Name               string   `json:"name"`
+	SystemPromptLength int      `json:"systemPromptLength"`
+	SystemPromptSha256 string   `json:"systemPromptSha256"`
+	DynamicContext     string   `json:"dynamicContext"`
+	FileMemoryContext  string   `json:"fileMemoryContext"`
+	Once               []string `json:"once"`
 }
 
 // TestGolden: electron/turn-prompt.golden.test.ts writes golden.jsonl from
@@ -61,8 +63,8 @@ func TestGolden(t *testing.T) {
 		}
 		p := Assemble(&cases[i].Facts)
 		sum := sha256.Sum256([]byte(p.SystemPrompt))
-		got := golden{g.Name, len(utf16.Encode([]rune(p.SystemPrompt))), hex.EncodeToString(sum[:]), p.DynamicContext, p.FileMemoryContext}
-		if got != g {
+		got := golden{g.Name, len(utf16.Encode([]rune(p.SystemPrompt))), hex.EncodeToString(sum[:]), p.DynamicContext, p.FileMemoryContext, append([]string{}, p.Once...)}
+		if !reflect.DeepEqual(got, g) {
 			t.Errorf("%s:\n got %+v\nwant %+v", g.Name, got, g)
 		}
 		i++

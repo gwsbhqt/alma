@@ -306,6 +306,21 @@ struct SettingsView: View {
                         .accessibilityIdentifier("settings.providers")
                         NavigationLink("Coding Agents") { CodingAgentsSettings() }
                             .accessibilityIdentifier("settings.codingAgents")
+                        NavigationLink("Quota Left") { QuotaPage() }
+                            .accessibilityIdentifier("settings.quota")
+                        NavigationLink("Usage") { UsagePage() }
+                            .accessibilityIdentifier("settings.usage")
+                        NavigationLink {
+                            SharedPagesSettings()
+                        } label: {
+                            let count = CardShareStore.shared.shares(for: app.pairing?.id).count
+                            if count > 0 {
+                                LabeledContent("Shared Web Pages", value: "\(count)")
+                            } else {
+                                Text("Shared Web Pages")
+                            }
+                        }
+                        .accessibilityIdentifier("settings.sharedPages")
                         BackgroundModelRow(kind: .tool)
                     }
                     Section {
@@ -530,6 +545,10 @@ struct SettingsView: View {
             async let update: Void = app.refreshDesktopUpdate()
             let agents = app.agents
             async let sleep: Void? = agents?.loadSleepSetting()
+            if let b = app.api?.backend {
+                let macId = app.pairing?.id
+                Task { await CardShareStore.shared.loadIfNeeded(backend: b, computer: macId) }
+            }
             await app.refreshNotificationStatus()
             await update
             _ = await sleep

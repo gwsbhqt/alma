@@ -504,7 +504,7 @@ func (a *App) sbFetchThreads() {
 	if c == nil {
 		return
 	}
-	ext := a.showExternal
+	ext, asked := a.showExternal, time.Now()
 	go func() {
 		ts, err := c.Threads(a.ctx, ext)
 		a.update(func() {
@@ -518,6 +518,7 @@ func (a *App) sbFetchThreads() {
 					live = append(live, t)
 				}
 			}
+			a.ux34Adopt(live, asked)
 			a.threads = live
 			a.threadsReady = true
 			a.ux25SettleLoaded() // ux25_autosettle.go
@@ -1003,8 +1004,11 @@ func (a *App) sbFreePinSlot() int {
 }
 
 // sbNavigateRelative is app:nextThread / app:previousThread (Ctrl+Tab):
-// through the visible list with wrap-around.
+// through the visible list with wrap-around, agents too.
 func (a *App) sbNavigateRelative(dir int) {
+	if a.ux3Step(dir) { // ux3_jump.go
+		return
+	}
 	vis := a.sbVisible()
 	if len(vis) == 0 {
 		return

@@ -22,6 +22,7 @@ import path from 'path';
 
 import { databaseService } from './database-sqlite';
 import { loadMoodContext, type MoodContext } from './mood-context';
+import { splitMood } from './mood-once';
 import { loadPersonaContext, type PersonaContext } from './persona-context';
 import { getShellInfo, isPwsh } from './shellDetector';
 
@@ -112,6 +113,8 @@ export interface BasePrompt {
     systemPrompt: string;
     dynamicContext: string;
     fileMemoryContext: string;
+    /** Blocks the dynamic context carries only when the history does not (turnContext.ts). */
+    once?: string[];
 }
 
 export interface BasePromptRequest {
@@ -692,7 +695,8 @@ Keep it casual and warm — you're getting to know your new owner, not running a
     const threadNote =
         (f.workspacePath ? `\n\nTHREAD ID - Your current thread ID is: ${f.threadId}. Use this when creating thread-specific files (e.g., .alma/todos-${f.threadId}.md).` : '') +
         parentThreadPrompt;
-    const dynamicContext = `${dateReminder}${plain ? '' : emotionPrompt + fatiguePrompt + selfiePrompt}${activeTasksPrompt}${fileMemoryContext}${threadNote}`;
+    const mood = plain ? { state: '', once: [] } : splitMood(emotionPrompt, fatiguePrompt, selfiePrompt);
+    const dynamicContext = `${dateReminder}${mood.state}${activeTasksPrompt}${fileMemoryContext}${threadNote}`;
 
     // An ACP agent: identity, system info, the persona files the user wrote
     // about themselves and their rules, and the alma CLI. Alma's own agent
@@ -901,5 +905,5 @@ Any auto-retrieved "Relevant Memories" you were handed are only a small semantic
     if (f.poweredByAlma === true) systemPrompt += POWERED_BY_ALMA_PROMPT;
     systemPrompt += formatChannelBindingPrompt(f.channelBindingPrompt);
 
-    return { systemPrompt, dynamicContext, fileMemoryContext };
+    return { systemPrompt, dynamicContext, fileMemoryContext, ...(mood.once.length > 0 ? { once: mood.once } : {}) };
 }
